@@ -110,6 +110,10 @@ export function createCatalog({ ytm = youtubeMusicProvider, itunes = itunesProvi
 
   const api = {
     fullAvailable,
+    // Full songs right now (not resting after a YouTube failure).
+    // UI uses this to label previews honestly instead of promising
+    // a full version that just failed.
+    fullReachable: () => reachable(),
     ytmStatus: () => ytm.availability(),
 
     /** Songs only: full versions when there are any, else previews. */

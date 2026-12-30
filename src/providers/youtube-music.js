@@ -534,10 +534,58 @@ export function routeMediaProbeUrl(url) {
 // names; vite.config.js restores them on the upstream request.
 const FORBIDDEN_HEADERS = ['cookie', 'user-agent', 'origin', 'referer'];
 
+const DESKTOP_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+/**
+ * Normalize a fetch call for Tauri's HTTP plugin. youtubei.js calls
+ * fetch(request, { body, headers }) with no method in init and relies
+ * on headers (User-Agent, Origin, Referer, Cookie) that the webview's
+ * Request constructor silently strips as "forbidden". Handing that
+ * straight to the plugin sent Innertube requests from Rust with no
+ * browser identity, YouTube bot-checked them, and the catalog silently
+ * fell back to 30-second iTunes previews in the desktop app.
+ * Unwrap to a plain URL + explicit method + plain-object headers
+ * (the plugin merges init headers itself, forbidden ones included),
+ * and give YouTube hosts a browser User-Agent/Origin/Referer when the
+ * caller did not set one. Exported for tests.
+ */
+export async function normalizeTauriRequest(input, init) {
+  const url = typeof input === 'string' || input instanceof URL
+    ? String(input)
+    : input?.url ?? String(input);
+  const headers = {};
+  const collect = (source) => {
+    if (!source) return;
+    const entries = typeof source.entries === 'function'
+      ? source.entries()
+      : Array.isArray(source) ? source : Object.entries(source);
+    for (const [name, value] of entries) headers[name] = value;
+  };
+  collect(input?.headers);
+  collect(init?.headers);
+  const has = (name) => Object.keys(headers).some((k) => k.toLowerCase() === name);
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* keep empty */ }
+  if (/(^|\.)youtube\.com$/.test(host) || host === 'youtubei.googleapis.com') {
+    if (!has('user-agent')) headers['User-Agent'] = DESKTOP_USER_AGENT;
+    if (!has('origin')) headers.Origin = 'https://www.youtube.com';
+    if (!has('referer')) headers.Referer = 'https://www.youtube.com/';
+  }
+  const method = init?.method ?? input?.method ?? 'GET';
+  let body = init?.body ?? undefined;
+  if (body === undefined && input?.clone && !['GET', 'HEAD'].includes(method)) {
+    body = await input.clone().text().catch(() => undefined) || undefined;
+  }
+  return { url, init: { method, headers, body } };
+}
+
 async function makeFetch(mode) {
   if (mode === 'tauri') {
     const { fetch: tauriFetch } = await import('@tauri-apps/plugin-http');
-    return tauriFetch;
+    return async (input, init) => {
+      const normalized = await normalizeTauriRequest(input, init);
+      return tauriFetch(normalized.url, normalized.init);
+    };
   }
   if (mode === 'dev-proxy') {
     return async (input, init) => {

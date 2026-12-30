@@ -36,7 +36,7 @@ export { playPause };
 export const artistLink = (t) => `<a href="${t.artistId ? link.artist(t.artistId) : link.search(t.artist)}">${esc(t.artist)}</a>`;
 
 export function previewTag(ctx, track) {
-  const short = track.isPreview && (track.previewOnly || !ctx.catalog.fullAvailable());
+  const short = track.isPreview && (track.previewOnly || !(ctx.catalog.fullReachable?.() ?? ctx.catalog.fullAvailable()));
   return short ? '<span class="tag" title="Only a 30-second preview is available">Preview</span>' : '';
 }
 
@@ -47,7 +47,7 @@ export function likeButton(ctx, track, size = 20) {
 }
 
 export function trackRow(ctx, track, index, listId, { number = index + 1, cover = true, album = true } = {}) {
-  const time = track.isPreview && !ctx.catalog.fullAvailable() ? '0:30' : fmtTime(track.durationMs ?? track.full?.durationMs);
+  const time = track.isPreview && (track.previewOnly || !(ctx.catalog.fullReachable?.() ?? ctx.catalog.fullAvailable())) ? '0:30' : fmtTime(track.durationMs ?? track.full?.durationMs);
   return `
     <div class="row ${cover ? '' : 'no-cover'} ${album ? '' : 'no-album'}" role="listitem" data-track="${esc(track.id)}" data-list="${listId}" data-index="${index}">
       <button class="row-play" data-act="play-list" aria-label="Play ${esc(track.title)}">

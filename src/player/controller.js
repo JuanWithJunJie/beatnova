@@ -10,6 +10,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   let loadedId = null; // track the audio element currently holds
   let loading = false;
   let retriedId = null;
+  let previewToastId = null;
   let gain = 1;
   let sleep = null; // null | 'track' | { until }
   let source = null; // { key, label } of what started the queue
@@ -57,7 +58,14 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       return;
     }
     if (token !== loadToken) return; // another song was picked meanwhile
-    queue.patchCurrent({ full: resolved.full ?? undefined, previewOnly: Boolean(track.isPreview && !resolved.full) });
+    const previewOnly = Boolean(track.isPreview && !resolved.full);
+    queue.patchCurrent({ full: resolved.full ?? undefined, previewOnly });
+    // Never silently play a 30-second preview under a full-length
+    // duration: say so once per track when the full version failed.
+    if (previewOnly && previewToastId !== track.id) {
+      previewToastId = track.id;
+      toast('Full version unavailable right now — playing the 30-second preview.');
+    }
     gain = getSettings().fade ? 0 : 1;
     applyVolume();
     audio.src = resolved.url;

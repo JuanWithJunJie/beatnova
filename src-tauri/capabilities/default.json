@@ -21,6 +21,12 @@
         },
         {
           "url": "https://*.ytimg.com/**"
+        },
+        {
+          "url": "https://youtubei.googleapis.com/**"
+        },
+        {
+          "url": "https://suggestqueries-clients6.youtube.com/**"
         }
       ]
     },
