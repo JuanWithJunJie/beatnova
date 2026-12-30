@@ -1,0 +1,87 @@
+# Beatnova providers
+
+Beatnova's core never talks to a music service directly. Everything goes
+through **providers** — small modules that search a catalog and hand back
+playable tracks. This is the main contribution surface: adding a provider
+adds a whole catalog to Beatnova without touching the player, queue, or UI.
+
+## The interface
+
+A provider is a plain object (or class instance) with:
+
+```js
+export const myProvider = {
+  id: 'myprovider',              // unique, lowercase, used in track ids
+  name: 'My Provider',           // shown in the UI
+  description: 'One honest line about what this plays.',
+  isPreviewProvider: false,      // true if streams are short previews
+
+  // Required: search the catalog. Return Track[] (see below).
+  // Respect the AbortSignal so stale searches can be cancelled.
+  async search(query, { limit = 30, signal } = {}) { /* ... */ },
+
+  // Required: resolve a playable stream URL for a track.
+  async getStreamUrl(track) { return track.streamUrl; },
+
+  // Optional: curated home rows. Beatnova's home uses search seeds today.
+  async homeSection(seed, { limit = 18, signal } = {}) { /* ... */ },
+};
+```
+
+Register it in `src/providers/index.js`:
+
+```js
+import { myProvider } from './myprovider.js';
+export const providers = [itunesProvider, localProvider, myProvider];
+```
+
+That's it. Search, queue, playlists, liked songs, and the player all work
+with your tracks automatically.
+
+## The Track shape
+
+```js
+{
+  id: 'myprovider:12345',   // MUST be `${providerId}:${uniqueId}` — stable across sessions
+  provider: 'myprovider',
+  title: 'Song title',
+  artist: 'Artist name',
+  album: 'Album name',      // '' if unknown
+  artwork: 'https://…/400x400.jpg', // or null — UI draws a gradient tile
+  durationMs: 213000,       // full track length, or null if unknown
+  streamUrl: 'https://…',   // playable URL, or null if resolved lazily
+  isPreview: false,         // true → UI badges it "30s preview"
+  sourceUrl: 'https://…'    // optional link back to the source
+}
+```
+
+Rules that keep the app honest and robust:
+
+- **Badge previews.** If your stream is a short preview, set `isPreview: true`.
+  Never present a preview as a full song.
+- **Stable ids.** Liked songs and playlists persist track metadata by id.
+  If your ids change between sessions, users' libraries break.
+- **Fail soft.** Throw on network errors; the registry catches per-provider
+  failures so one dead provider never sinks search.
+- **No keys in the repo.** If your provider needs an API key, read it from
+  user settings / environment and document how users get their own.
+- **Respect the source's terms.** Document any ToS caveats in your provider
+  file header, like `src/providers/itunes.js` does.
+
+## Shipped providers
+
+| Provider | File | Plays | Notes |
+|---|---|---|---|
+| iTunes Previews | `src/providers/itunes.js` | Official 30s previews | No key; endpoint sends `Access-Control-Allow-Origin: *`, so no proxy needed |
+| Local Files | `src/providers/local.js` | User's own files, full | Drag & drop; object URLs; never uploaded |
+
+## Wanted providers (good first contributions)
+
+- **YouTube Music** (Innertube) — the big one; full songs. Complex and
+  ToS-gray, which is exactly why it's a provider and not core.
+- **SoundCloud** — public API / widget streams.
+- **Jamendo / Free Music Archive** — fully legal full-song catalogs.
+- **Subsonic / Jellyfin** — stream from your own home server.
+- **Local library scanner** (desktop) — watch a folder, read ID3 tags.
+
+Open an issue before starting a big provider so work doesn't collide.

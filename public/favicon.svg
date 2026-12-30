@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Beatnova logo">
+  <defs>
+    <linearGradient id="nova" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="38%" stop-color="#FF2E88"/>
+      <stop offset="72%" stop-color="#FF6A00"/>
+      <stop offset="100%" stop-color="#FFB020"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0B0714"/>
+  <rect x="106" y="192" width="42" height="128" rx="21" fill="url(#nova)"/>
+  <rect x="172" y="144" width="42" height="224" rx="21" fill="url(#nova)"/>
+  <rect x="238" y="88" width="42" height="336" rx="21" fill="url(#nova)"/>
+  <rect x="304" y="144" width="42" height="224" rx="21" fill="url(#nova)"/>
+  <rect x="370" y="192" width="42" height="128" rx="21" fill="url(#nova)"/>
+  <path d="M 414.0 58.0 Q 418.7 84.5 428.8 89.2 Q 433.5 99.3 460.0 104.0 Q 433.5 108.7 428.8 118.8 Q 418.7 123.5 414.0 150.0 Q 409.3 123.5 399.2 118.8 Q 394.5 108.7 368.0 104.0 Q 394.5 99.3 399.2 89.2 Q 409.3 84.5 414.0 58.0 Z" fill="#FFB020"/>
+</svg>
