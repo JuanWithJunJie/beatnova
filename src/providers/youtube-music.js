@@ -159,12 +159,27 @@ async function makeFetch(mode) {
   return (...args) => fetch(...args);
 }
 
+/**
+ * JavaScript evaluator for youtubei.js deciphering (v18+).
+ * youtubei.js ships no interpreter: Platform.shim.eval throws
+ * "you must provide your own JavaScript evaluator" until we install one.
+ * Documented pattern (ytjs.dev guide): the extracted player script in
+ * data.output already ends with `return process(n, sp, s)` and yields
+ * { sig, n }, so evaluating it as a function body is the whole job.
+ * Works in browser, Tauri webview (CSP is null), and Node alike.
+ * Exported for unit tests.
+ */
+export async function evaluatePlayerScript(data) {
+  return new Function(data.output)();
+}
+
 let innertubePromise = null;
 async function getInnertube(mode, { fresh = false } = {}) {
   if (fresh) innertubePromise = null;
   if (!innertubePromise) {
     innertubePromise = (async () => {
-      const { Innertube } = await import('youtubei.js');
+      const { Innertube, Platform } = await import('youtubei.js');
+      Platform.shim.eval = evaluatePlayerScript;
       return Innertube.create({ fetch: await makeFetch(mode), lang: 'en' });
     })();
     // Don't cache a rejected session forever.

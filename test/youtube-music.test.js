@@ -5,6 +5,7 @@ import {
   classifyYtmError,
   ytmAvailability,
   YtmUnavailableError,
+  evaluatePlayerScript,
 } from '../src/providers/youtube-music.js';
 import { mergeTracks, searchAll, providers, getProvider } from '../src/providers/index.js';
 
@@ -114,4 +115,37 @@ test('searchAll falls back when YTM fails (bot-block simulation)', async () => {
   assert.equal(errors.length, 1);
   assert.equal(errors[0].provider, 'ytmusic');
   assert.match(errors[0].message, /bot check/);
+});
+
+test('evaluator shim runs extracted player script and returns {sig, n}', async () => {
+  // Mirrors youtubei.js v18 output shape: exportedVars IIFE + appended
+  // `return process(n, sp, s)` from Player.decipher.
+  const output = `
+    const exportedVars = (function() {
+      function nsigFunction(url, sp, s) {
+        const params = new URLSearchParams(new URL(url).search);
+        return {
+          get(key) {
+            if (key === 'n') return encodeURIComponent(params.get('n').split('').reverse().join(''));
+            if (key === sp) return encodeURIComponent(s.split('').reverse().join(''));
+            return null;
+          }
+        };
+      }
+      return { nsigFunction };
+    })();
+    function process(n = "", sp = "", s = "") {
+      const urlCtor = exportedVars.nsigFunction(
+        "https://ytjs.googlevideo.com/videoplayback?n=" + encodeURIComponent(n), sp, s);
+      const sigResult = urlCtor.get(sp);
+      const nResult = urlCtor.get('n');
+      return {
+        sig: sigResult ? decodeURIComponent(sigResult) : undefined,
+        n: nResult ? decodeURIComponent(nResult) : undefined
+      };
+    }
+    return process("abc123", "sig", "xyz789");
+  `;
+  const result = await evaluatePlayerScript({ output, exported: ['nsigFunction'] });
+  assert.deepEqual(result, { sig: '987zyx', n: '321cba' });
 });
