@@ -44,7 +44,7 @@ const findMusic = '<a class="btn btn-primary" href="#/search">Find music</a>';
 export function liked(ctx) {
   const tracks = ctx.store.likedTracks();
   return `
-    <div class="page" style="--wash:var(--accent)">
+    <div class="page">
       ${header({ cover: likedArt('big'), type: 'Your library', title: 'Liked songs', sub: total(tracks) })}
       ${tracks.length ? `
         <div class="actions">${entityPlay('liked', 'songs', 'Liked songs', 'play-big', 26)}${shuffle('liked', 'songs', 'Liked songs')}</div>
@@ -58,11 +58,11 @@ export function playlist(ctx, { id }) {
   if (!p) return empty('music', 'That playlist is gone', 'It may have been deleted.', '<a class="btn btn-primary" href="#/home">Go home</a>');
   return `
     <div class="page">
-      ${header({ cover: playlistArt(p, { size: 500, eager: true }), wash: p.tracks.find((t) => t.artwork)?.artwork, type: 'Playlist', title: p.name, about: p.description, sub: total(p.tracks) })}
+      ${header({ cover: playlistArt(p, { size: 500, eager: true }), type: 'Playlist', title: p.name, about: p.description, sub: total(p.tracks) })}
       <div class="actions">
         ${p.tracks.length ? `${entityPlay('playlist', id, p.name, 'play-big', 26)}${shuffle('playlist', id, p.name)}` : ''}
         <button class="icon-btn" data-act="edit-playlist" data-id="${esc(id)}" aria-label="Edit playlist">${icon('edit')}</button>
-        <button class="icon-btn" data-act="delete-playlist" data-id="${esc(id)}" aria-label="Delete playlist">${icon('trash')}</button>
+        <button class="btn btn-danger" data-act="delete-playlist" data-id="${esc(id)}">${icon('trash', 18)}Delete playlist</button>
       </div>
       ${p.tracks.length ? table(ctx, p.tracks, { key: `playlist:${id}`, label: p.name, playlistId: id })
         : empty('music', 'This playlist is empty', 'Find a song, open its menu and choose Add to playlist.', findMusic)}
@@ -73,10 +73,10 @@ export function history(ctx) {
   const tracks = ctx.store.recents;
   return `
     <div class="page">
-      ${header({ cover: `<span class="art swatch big" style="--c:#4a4458">${icon('clock', 64)}</span>`, wash: tracks[0]?.artwork, type: 'Your library', title: 'Recently played', sub: tracks.length ? `Your last ${plural(tracks.length, 'song')}` : '' })}
+      ${header({ cover: `<span class="art swatch big">${icon('clock', 64)}</span>`, type: 'Your library', title: 'Recently played', sub: tracks.length ? `Your last ${plural(tracks.length, 'song')}` : '' })}
       ${tracks.length ? `
         <div class="actions">${entityPlay('history', 'all', 'Recently played', 'play-big', 26)}
-          <button class="text-btn" data-act="clear-history">Clear history</button></div>
+          <button class="btn btn-danger" data-act="clear-history">Clear history</button></div>
         ${trackList(ctx, tracks, { key: 'history:all', label: 'Recently played' })}`
         : empty('clock', 'Nothing played yet', 'Songs you play show up here so you can find them again.', findMusic)}
     </div>`;
@@ -85,7 +85,7 @@ export function history(ctx) {
 export function album(ctx, { id }) {
   return `<div class="page">${ctx.slot(`album:${id}`, () => ctx.catalog.album(id), (a) => `
     ${header({
-      cover: art(a.artwork, { size: 500, fallback: 'disc', eager: true }), wash: a.artwork, type: 'Album', title: a.title,
+      cover: art(a.artwork, { size: 500, fallback: 'disc', eager: true }), type: 'Album', title: a.title,
       sub: [a.tracks[0]?.artistId ? `<a href="${link.artist(a.tracks[0].artistId)}">${esc(a.artist)}</a>` : esc(a.artist), a.year && esc(a.year), total(a.tracks)].filter(Boolean).join(' · '),
     })}
     <div class="actions">
@@ -100,7 +100,7 @@ export function artist(ctx, { id }) {
   return `<div class="page">${ctx.slot(`artist:${id}`, () => ctx.catalog.artist(id), (a) => {
     const following = ctx.store.isFollowingArtist(a.id);
     return `
-      ${header({ cover: art(a.artwork, { size: 500, cls: 'round', fallback: 'user', eager: true }), wash: a.artwork, type: 'Artist', title: a.name, sub: esc(a.subscribers ?? ''), about: a.description ?? '', round: true })}
+      ${header({ cover: art(a.artwork, { size: 500, cls: 'round', fallback: 'user', eager: true }), type: 'Artist', title: a.name, sub: esc(a.subscribers ?? ''), about: a.description ?? '', round: true })}
       <div class="actions">
         ${a.topTracks.length ? `${entityPlay('artist', id, a.name, 'play-big', 26)}${shuffle('artist', id, a.name)}` : ''}
         <button class="btn" data-act="follow-artist" data-id="${esc(id)}" aria-pressed="${following}">${following ? `${icon('check', 18)}Following` : 'Follow'}</button>

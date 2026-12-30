@@ -30,20 +30,20 @@ function shortcuts({ store, settings }, shelves) {
     .forEach((a) => add('album', a.id, link.album(a.id), a.name, art(a.artwork, { size: 120, fallback: 'disc' })));
   store.followedArtistList().slice(-2)
     .forEach((a) => add('artist', a.id, link.artist(a.id), a.name, art(a.artwork, { size: 120, fallback: 'user' })));
-  add('chart', settings.country, '#/charts', 'Top 50', '<span class="art swatch" style="--c:var(--accent)"><b>50</b></span>');
+  add('chart', settings.country, '#/charts', 'Top 50', '<span class="art swatch"><b>50</b></span>');
   shelves.forEach((g) => add('genre', g.id, link.genre(g.id), g.title,
-    `<span class="art swatch" style="--c:${g.color}"><b>${esc(g.title.charAt(0))}</b></span>`));
+    `<span class="art swatch"><b>${esc(g.title.charAt(0))}</b></span>`));
   return `<div class="tiles">${tiles.slice(0, 8).join('')}</div>`;
 }
 
 export function home(ctx) {
-  const { store, settings, catalog, profiles, player } = ctx;
+  const { store, settings, catalog, profiles } = ctx;
   const shelves = (store.shelves ?? DEFAULT_SHELVES).map(getGenre).filter(Boolean);
   const name = profiles.active?.name ?? '';
   const recents = store.recents.slice(0, 20);
   const cards = (meta, options) => (tracks) => trackCards(ctx, tracks, meta, options);
   return `
-    <div class="page" data-wash="${esc(player.queue.current?.artwork ?? '')}">
+    <div class="page">
       <h1 class="hello">${greeting(new Date().getHours())}, ${esc(name)}</h1>
       ${shortcuts(ctx, shelves)}
       ${recents.length ? shelf('Recently played', cards({ key: 'history:all', label: 'Recently played' })(recents), { href: '#/history' }) : ''}

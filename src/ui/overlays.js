@@ -119,7 +119,7 @@ export function openDialog({ title, body = '', fields = [], confirm = 'Save', da
             ? `<textarea name="${f.name}" maxlength="${f.max ?? 300}" rows="3" placeholder="${esc(f.placeholder)}">${esc(f.value)}</textarea>`
             : `<input name="${f.name}" maxlength="${f.max ?? 80}" value="${esc(f.value)}" placeholder="${esc(f.placeholder)}" autocomplete="off" />`}
         </label>`).join('')}
-      <p class="field-error" role="alert"></p>
+      <p class="field-error" role="alert">${icon('alert', 18)}<span class="field-error-text"></span></p>
       <div class="dialog-actions">
         <button type="button" class="btn" value="cancel">Cancel</button>
         <button type="submit" class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${esc(confirm)}</button>
@@ -132,7 +132,7 @@ export function openDialog({ title, body = '', fields = [], confirm = 'Save', da
     const values = Object.fromEntries(new FormData(form));
     const missing = fields.find((f) => f.required && !values[f.name].trim());
     if (missing) {
-      $('.field-error', dialog).textContent = `${missing.label} can't be empty.`;
+      $('.field-error-text', dialog).textContent = `${missing.label} can't be empty.`;
       form.elements[missing.name].focus();
       return;
     }

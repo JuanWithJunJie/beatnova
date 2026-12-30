@@ -3,14 +3,13 @@
 // there is never a sign-in button that cannot sign you in.
 
 import { esc } from '../ui/html.js';
-import { icon } from '../ui/icons.js';
-import { PROFILE_COLORS } from '../profiles.js';
+import { icon, logo } from '../ui/icons.js';
+import { PROFILE_SHADES, profileShade, shadeInk } from '../profiles.js';
 import { GENRES } from '../catalog.js';
-import logoUrl from '../../assets/logo.svg';
 
 export function avatar(profile, cls = '') {
   const initial = esc((profile.name || '?').trim().charAt(0).toUpperCase());
-  return `<span class="avatar ${cls}" style="--c:${esc(profile.color)}">${initial}${profile.avatarUrl ? `<img src="${esc(profile.avatarUrl)}" alt="" referrerpolicy="no-referrer" />` : ''}</span>`;
+  return `<span class="avatar ${cls}" style="--c:${profileShade(profile.color)};--c-ink:${shadeInk(profile.color)}">${initial}${profile.avatarUrl ? `<img src="${esc(profile.avatarUrl)}" alt="" referrerpolicy="no-referrer" />` : ''}</span>`;
 }
 
 const oauth = (providers) => (providers.length ? `
@@ -30,9 +29,9 @@ const create = (profiles, providers) => `
   <form data-submit="create-profile" novalidate>
     <label class="field"><span>What should we call you?</span>
       <input id="new-name" name="name" maxlength="40" autocomplete="nickname" placeholder="Your name" /></label>
-    <p class="field-error" role="alert"></p>
-    <fieldset><legend>Your color</legend><div class="colors">${PROFILE_COLORS.map((c, i) => `
-      <label class="color" style="--c:${c}"><input type="radio" name="color" value="${c}" ${i === profiles.list.length % PROFILE_COLORS.length ? 'checked' : ''} aria-label="Color ${i + 1}" /></label>`).join('')}</div></fieldset>
+    <p class="field-error" role="alert">${icon('alert', 18)}<span class="field-error-text"></span></p>
+    <fieldset><legend>Your shade</legend><div class="colors">${PROFILE_SHADES.map((c, i) => `
+      <label class="color" style="--c:${c}"><input type="radio" name="shade" value="${c}" ${i === profiles.list.length % PROFILE_SHADES.length ? 'checked' : ''} aria-label="Shade ${i + 1} of 6" /></label>`).join('')}</div></fieldset>
     <fieldset><legend>What do you listen to? <small>Optional</small></legend><div class="chips">${GENRES.slice(0, 12).map((g) => `
       <label class="chip"><input type="checkbox" name="genre" value="${g.id}" />${esc(g.title)}</label>`).join('')}</div></fieldset>
     <div class="auth-actions">${profiles.list.length ? '<button type="button" class="btn" data-act="cancel-profile">Back</button>' : ''}
@@ -45,8 +44,8 @@ export function auth({ profiles, state, authProviders }) {
     <div class="auth">
       <div class="auth-art" aria-hidden="true">${Array.from({ length: 13 }, (_, i) => `<i style="--h:${[34, 58, 44, 76, 62, 92, 70, 100, 66, 84, 50, 64, 38][i]}%;--d:${(i * 0.37) % 2.1}s"></i>`).join('')}</div>
       <main class="auth-panel"><div class="auth-inner">
-        <div class="brand"><img src="${logoUrl}" alt="" width="36" height="36" /><b>Beatnova</b></div>
-        ${state.authError ? `<p class="auth-error" role="alert">${esc(state.authError)}</p>` : ''}
+        <div class="brand">${logo(36)}<b>Beatnova</b></div>
+        ${state.authError ? `<p class="auth-error" role="alert">${icon('alert', 18)}<span>${esc(state.authError)}</span></p>` : ''}
         ${creating ? create(profiles, authProviders) : picker(profiles)}
       </div></main>
     </div>`;

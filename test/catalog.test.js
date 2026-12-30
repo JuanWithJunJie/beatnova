@@ -72,6 +72,7 @@ test('artist ids go to the catalog they came from; unknown sources say so', asyn
 test('genres are unique and home defaults exist', () => {
   assert.equal(new Set(GENRES.map((g) => g.id)).size, GENRES.length);
   for (const id of DEFAULT_SHELVES) assert.ok(getGenre(id), id);
+  for (const genre of GENRES) assert.equal('color' in genre, false, genre.id);
   assert.deepEqual(interleave([[{ id: 1 }, { id: 2 }], [{ id: 1 }, { id: 3 }], []]).map((t) => t.id), [1, 2, 3]);
 });
 

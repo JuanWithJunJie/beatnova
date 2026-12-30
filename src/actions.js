@@ -284,7 +284,8 @@ export function createActions(ctx) {
       'line',
       { label: 'Switch profile', icon: 'switch', run: () => ctx.signOut() },
     ]),
-    'profile-color': (el) => { ctx.profiles.update(ctx.profiles.activeId, { color: el.dataset.value }); ctx.profileChanged(); },
+    'profile-shade': (el) => { ctx.profiles.update(ctx.profiles.activeId, { color: el.dataset.value }); ctx.profileChanged(); },
+    'toggle-theme': () => ctx.toggleTheme(),
     'delete-profile': () => confirmThen(`Delete ${ctx.profiles.active.name}?`, 'The profile and its whole library are removed from this device. This cannot be undone.', 'Delete profile', () => {
       const id = ctx.profiles.activeId;
       ctx.signOut();
@@ -306,11 +307,11 @@ export function createSubmits(ctx) {
       const data = new FormData(form);
       const name = String(data.get('name')).trim();
       if (!name) {
-        $('.field-error', form).textContent = 'Type a name to continue.';
+        $('.field-error-text', form).textContent = 'Type a name to continue.';
         form.elements.name.focus();
         return;
       }
-      ctx.profiles.add({ name, color: data.get('color') });
+      ctx.profiles.add({ name, color: data.get('shade') });
       ctx.enter({ shelves: data.getAll('genre') });
     },
     'save-profile': (form) => {

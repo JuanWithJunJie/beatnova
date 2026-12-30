@@ -23,8 +23,9 @@ stays on your device.
 
 ## Features
 
-- **Colored by your music.** The app takes its glow and page colors from the
-  cover you are playing. The seek bar is drawn as wave bars, like the logo.
+- **Strictly black and white.** Black theme, White theme, or match your
+  device (top-bar switch, `T`, or Settings). Only cover art keeps color.
+  The seek bar is drawn as wave bars, like the logo.
 - **Full songs** through the YouTube Music provider (desktop + web dev).
   Press play on a chart entry and Beatnova finds the full recording first.
 - **Home** with your recent songs, live top songs, more from artists you
@@ -41,8 +42,8 @@ stays on your device.
 - **Profiles**: several people can share a device, each with their own
   library. Optional Google/Discord sign-in with your own client IDs
   ([docs/auth.md](docs/auth.md)).
-- **Settings that do something**: dark, light or matching theme, six
-  accents, spacing, animations, home genres, backup and restore.
+- **Settings that do something**: Black, White or matching theme, spacing,
+  animations, home genres, backup and restore.
 - **Keyboard shortcuts** (press `?`), phone layout, reduced motion.
 - **No dead buttons**: a test fails if any control has no action.
 
@@ -85,7 +86,7 @@ src/
   actions.js           What every button, form and field does, in one table
   catalog.js           One place to ask for music; finds full versions
   views/               One file per kind of page
-  ui/                  Icons, shared markup, menus, dialogs, wave bars, colors
+  ui/                  Icons, shared markup, menus, dialogs, wave bars
   player/controller.js Audio, retries, fades, sleep timer, media keys
   player/queue.js      Pure queue logic (shuffle/repeat/order)
   store.js             One profile's library, with backup and restore

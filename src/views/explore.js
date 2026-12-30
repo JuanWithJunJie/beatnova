@@ -17,7 +17,7 @@ function browse({ store }) {
         </section>` : ''}
       <section class="section"><div class="section-head"><h2>Browse by genre</h2></div>
         <div class="genres">${GENRES.map((g) => `
-          <a class="genre" href="${link.genre(g.id)}" style="--c:${g.color}"><span>${esc(g.title)}</span><i style='--mask:${waveMask(g.id, 22)}'></i></a>`).join('')}</div>
+          <a class="genre" href="${link.genre(g.id)}"><span>${esc(g.title)}</span><i style='--mask:${waveMask(g.id, 22)}'></i></a>`).join('')}</div>
       </section>
     </div>`;
 }
@@ -68,7 +68,7 @@ export function charts(ctx) {
   const key = `chart:${country}`;
   return `
     <div class="page">
-      ${header({ cover: '<span class="art swatch big" style="--c:var(--accent)"><b>50</b></span>', type: 'Charts', title: 'Top 50', sub: `Most bought songs today in ${esc(COUNTRIES[country] ?? 'your country')}` })}
+      ${header({ cover: '<span class="art swatch big"><b>50</b></span>', type: 'Charts', title: 'Top 50', sub: `Most bought songs today in ${esc(COUNTRIES[country] ?? 'your country')}` })}
       <div class="actions">${entityPlay('chart', country, 'Top 50', 'play-big', 26)}
         <button class="icon-btn" data-act="shuffle-entity" data-type="chart" data-id="${country}" data-name="Top 50" aria-label="Shuffle Top 50">${icon('shuffle')}</button>
         <label class="select"><span>Country</span><select data-change="country">${Object.entries(COUNTRIES).map(([c, label]) =>
@@ -86,8 +86,8 @@ export function genre(ctx, { id }) {
   if (!g) return empty('music', 'That genre does not exist', 'It may have been renamed.', '<a class="btn btn-primary" href="#/search">Browse genres</a>');
   const meta = { key: `genre:${id}`, label: g.title };
   return `
-    <div class="page" style="--wash:${g.color}">
-      ${header({ cover: `<span class="art swatch big" style="--c:${g.color}"><b>${esc(g.title.charAt(0))}</b></span>`, type: 'Genre', title: g.title, sub: g.artists ? `Featuring ${esc(g.artists.slice(0, 4).join(', '))}` : 'Today’s most popular' })}
+    <div class="page">
+      ${header({ cover: `<span class="art swatch big"><b>${esc(g.title.charAt(0))}</b></span>`, type: 'Genre', title: g.title, sub: g.artists ? `Featuring ${esc(g.artists.slice(0, 4).join(', '))}` : 'Today’s most popular' })}
       <div class="actions">${entityPlay('genre', id, g.title, 'play-big', 26)}
         <button class="icon-btn" data-act="shuffle-entity" data-type="genre" data-id="${id}" data-name="${esc(g.title)}" aria-label="Shuffle ${esc(g.title)}">${icon('shuffle')}</button></div>
       ${ctx.slot(meta.key, () => ctx.catalog.genre(id), (tracks) => trackList(ctx, tracks, meta), skeleton.rows)}

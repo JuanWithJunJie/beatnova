@@ -120,11 +120,11 @@ export function shelf(title, cards, { href = '', note = '' } = {}) {
     </section>`;
 }
 
-/** Page header for anything with a cover. data-wash colors the page. */
-export function header({ cover, wash = '', type, title, sub = '', about = '', round = false }) {
+/** Page header for anything with a cover. */
+export function header({ cover, type, title, sub = '', about = '', round = false }) {
   const length = title.length > 34 ? 'long' : title.length > 18 ? 'medium' : 'short';
   return `
-    <header class="page-head ${round ? 'round' : ''}" data-wash="${esc(wash ?? '')}">
+    <header class="page-head ${round ? 'round' : ''}">
       ${cover}
       <div><div class="page-type">${esc(type)}</div><h1 class="${length}">${esc(title)}</h1>
         ${about ? `<p class="about">${esc(about)}</p>` : ''}<p class="page-sub">${sub}</p></div>

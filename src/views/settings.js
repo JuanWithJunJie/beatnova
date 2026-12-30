@@ -2,9 +2,9 @@
 
 import { esc, plural } from '../ui/html.js';
 import { icon } from '../ui/icons.js';
-import { ACCENTS, FADE_STEPS, SPEED_STEPS } from '../customize.js';
+import { FADE_STEPS, SPEED_STEPS } from '../customize.js';
 import { GENRES, DEFAULT_SHELVES } from '../catalog.js';
-import { PROFILE_COLORS } from '../profiles.js';
+import { PROFILE_SHADES } from '../profiles.js';
 import { isYtmEnabled } from '../providers/youtube-music.js';
 import { avatar } from './auth.js';
 
@@ -16,7 +16,7 @@ export const SHORTCUTS = [
   ['Shift + →', 'Forward 10 seconds'], ['Shift + ←', 'Back 10 seconds'],
   ['Shift + ↑', 'Volume up'], ['Shift + ↓', 'Volume down'], ['M', 'Mute'],
   ['L', 'Like the current song'], ['S', 'Shuffle'], ['R', 'Repeat'],
-  ['Q', 'Queue'], ['Y', 'Lyrics'], ['F', 'Full screen player'], ['/', 'Search'], ['?', 'This list'],
+  ['Q', 'Queue'], ['Y', 'Lyrics'], ['F', 'Full screen player'], ['T', 'Black / White theme'], ['/', 'Search'], ['?', 'This list'],
 ];
 
 const row = (label, help, control) => `
@@ -35,13 +35,13 @@ const sections = {
       <form class="profile-form" data-submit="save-profile">
         ${avatar(p, 'xl')}
         <div><label class="field"><span>Name</span><input id="profile-name" name="name" value="${esc(p.name)}" maxlength="40" autocomplete="off" /></label>
-          <div class="colors" role="group" aria-label="Profile color">${PROFILE_COLORS.map((c, i) => `
-            <button type="button" class="color" style="--c:${c}" data-act="profile-color" data-value="${c}" aria-pressed="${p.color === c}" aria-label="Color ${i + 1}"></button>`).join('')}</div>
+          <div class="colors" role="group" aria-label="Profile shade">${PROFILE_SHADES.map((c, i) => `
+            <button type="button" class="color" style="--c:${c}" data-act="profile-shade" data-value="${c}" aria-pressed="${p.color === c}" aria-label="Shade ${i + 1} of 6"></button>`).join('')}</div>
           <p class="note">${via}${p.email ? ` · ${esc(p.email)}` : ''}</p>
           <button class="btn btn-primary">Save name</button></div>
       </form>
       ${row('Switch profile', 'Each profile keeps its own likes, playlists and history.', `<button class="btn" data-act="sign-out">${icon('switch', 18)}Switch</button>`)}
-      ${row('Delete this profile', 'Removes the profile and its library from this device.', '<button class="btn btn-danger" data-act="delete-profile">Delete</button>')}`;
+      ${row('Delete this profile', 'Removes the profile and its library from this device.', '<button class="btn btn-danger" data-act="delete-profile">Delete profile</button>')}`;
   }],
   playback: ['Playback', ({ settings, catalog }) => {
     const { available } = catalog.ytmStatus();
@@ -55,10 +55,7 @@ const sections = {
       ${row('Speed', 'Changes tempo, not pitch.', choose('speed', settings.speed, SPEED_STEPS.map((s) => [s, `${s}×`]), 'Playback speed'))}`;
   }],
   appearance: ['Appearance', ({ settings }) => `
-    ${row('Theme', '', choose('theme', settings.theme, [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match device']], 'Theme'))}
-    ${row('Accent color', '', `<div class="colors" role="group" aria-label="Accent color">${Object.entries(ACCENTS).map(([name, a]) => `
-      <button class="color" style="--c:linear-gradient(135deg,${a.accent},${a.accent2})" data-act="setting" data-key="accent" data-value="${name}" aria-pressed="${settings.accent === name}" aria-label="${name}"></button>`).join('')}</div>`)}
-    ${row('Cover colors', 'Tint the app with the colors of what you are playing or viewing.', toggle('glow', settings.glow, 'Cover colors'))}
+    ${row('Theme', 'Black, White, or follow your device.', choose('theme', settings.theme, [['dark', 'Black'], ['light', 'White'], ['system', 'Match device']], 'Theme'))}
     ${row('List spacing', '', choose('density', settings.density, [['comfortable', 'Comfortable'], ['compact', 'Compact']], 'List spacing'))}
     ${row('Small sidebar', 'Show only covers in your library.', toggle('sidebarCollapsed', settings.sidebarCollapsed, 'Small sidebar'))}
     ${row('Animations', 'Always off when your device asks for reduced motion.', toggle('motion', settings.motion, 'Animations'))}`],
