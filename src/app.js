@@ -2,6 +2,7 @@
 // store, providers) are separate testable modules; this file is UI + wiring.
 
 import { Queue } from './player/queue.js';
+import { PlaybackGuard, isAutoplayBlock } from './player/playback-guard.js';
 import { Store } from './store.js';
 import { itunesProvider } from './providers/itunes.js';
 import { youtubeMusicProvider, isYtmEnabled, setYtmEnabled } from './providers/youtube-music.js';
@@ -71,12 +72,17 @@ export function startApp(root) {
   const drawerEl = $('#queue-drawer', root);
 
   // ---------------- toasts / modal / menu ----------------
+  let toastTimer = null;
   function toast(message) {
+    // One toast at a time: replace, never stack (v0.3.0 stacked ~14).
+    const box = $('#toasts', root);
+    box.replaceChildren();
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = message;
-    $('#toasts', root).appendChild(el);
-    setTimeout(() => el.remove(), 3200);
+    box.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3200);
   }
 
   function openModal({ title, body, inputValue = '', confirmLabel = 'Save', danger = false, onConfirm }) {
@@ -184,6 +190,8 @@ export function startApp(root) {
     });
   }
 
+  const playbackGuard = new PlaybackGuard();
+
   // ---------------- playback ----------------
   async function playCurrent() {
     const track = queue.current;
@@ -205,16 +213,20 @@ export function startApp(root) {
     if (audio.src !== url) audio.src = url;
     try {
       await audio.play();
+      playbackGuard.reset();
       store.addRecent(track);
       updateMediaSession(track);
-    } catch {
-      toast('Playback was blocked — press play again');
+    } catch (err) {
+      // Only autoplay-policy rejections are "blocked". Stream errors are
+      // handled (and capped) by the audio error listener below.
+      if (isAutoplayBlock(err)) toast('Playback was blocked — press play again');
     }
     renderPlayer();
     markPlayingRows();
   }
 
   function playTracks(tracks, startAt = 0) {
+    playbackGuard.reset();
     const playable = tracks.filter((t) => !t.needsReAdd);
     if (!playable.length) {
       toast('Nothing playable here yet — local files need re-adding');
@@ -287,8 +299,15 @@ export function startApp(root) {
         return;
       } catch { /* fall through to skip */ }
     }
-    if (track) toast('Could not play that track. Skipping…');
-    if (queue.length > 1) nextTrack(true);
+    const maySkip = playbackGuard.recordFailure();
+    if (maySkip && queue.length > 1) {
+      toast('Could not play that track. Skipping…');
+      nextTrack(true);
+    } else {
+      audio.pause();
+      toast('Playback keeps failing — stopped skipping. Check your connection or pick another track.');
+      renderPlayer(); markPlayingRows();
+    }
   });
   audio.addEventListener('timeupdate', updateSeek);
   audio.addEventListener('loadedmetadata', () => {

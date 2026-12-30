@@ -71,6 +71,9 @@ export function setYtmEnabled(enabled, storage = globalThis.localStorage) {
 
 /** Turn raw Innertube/network failures into honest human messages. */
 export function classifyYtmError(err) {
+  if (/M_ID|decipher|player script/i.test(String(err?.message ?? err))) {
+    return 'YouTube changed its player script and stream deciphering failed. Showing previews instead.';
+  }
   const msg = String(err?.message ?? err ?? '');
   if (err instanceof YtmUnavailableError) return msg;
   if (/403|bot|sign in to confirm|not a bot/i.test(msg)) {
@@ -253,6 +256,13 @@ function withTimeout(promise, ms, label) {
   ]);
 }
 
+function assertPlayable(info) {
+  const status = info.playability_status?.status;
+  if (status && status !== 'OK') {
+    throw new Error(info.playability_status?.reason || `Playability: ${status}`);
+  }
+}
+
 export const youtubeMusicProvider = {
   id: 'ytmusic',
   name: 'YouTube Music',
@@ -294,23 +304,53 @@ export const youtubeMusicProvider = {
     const { available, mode, reason } = ytmAvailability();
     if (!available) throw new YtmUnavailableError(reason);
 
+    // Browser decipher can throw inside YouTube's extracted player script
+    // (observed: TypeError reading 'M_ID', v0.3.0 screenshot) even though
+    // the same code works in Node. So: try music client + decipher first
+    // (Node-proven), then clients that return direct format URLs with no
+    // signature cipher to decipher, then the raw format URL as last resort.
+    const attempts = [
+      async (yt) => {
+        const info = await withTimeout(yt.music.getInfo(videoId), 20000, 'YouTube Music track lookup');
+        assertPlayable(info);
+        const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+        try {
+          return await format.decipher(yt.session.player);
+        } catch (err) {
+          if (format.url) return format.url; // untransformed n may throttle, still plays
+          throw err;
+        }
+      },
+      ...['ANDROID_VR', 'IOS', 'ANDROID'].map((client) => async (yt) => {
+        const info = await withTimeout(
+          yt.getBasicInfo(videoId, { client }), 20000, `YouTube Music track lookup (${client})`);
+        assertPlayable(info);
+        const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+        if (format.url && !format.signature_cipher && !format.cipher) return format.url;
+        try {
+          return await format.decipher(yt.session.player);
+        } catch (err) {
+          if (format.url) return format.url;
+          throw err;
+        }
+      }),
+    ];
     let lastErr;
     for (const fresh of [false, true]) { // one retry with a fresh session
+      let yt;
       try {
-        const yt = await withTimeout(getInnertube(mode, { fresh }), 20000, 'YouTube Music connection');
-        const info = await withTimeout(yt.music.getInfo(videoId), 20000, 'YouTube Music track lookup');
-        const status = info.playability_status?.status;
-        if (status && status !== 'OK') {
-          throw new Error(info.playability_status?.reason || `Playability: ${status}`);
+        yt = await withTimeout(getInnertube(mode, { fresh }), 20000, 'YouTube Music connection');
+      } catch (err) { lastErr = err; continue; }
+      for (const attempt of attempts) {
+        try {
+          const url = await attempt(yt);
+          if (!url) throw new Error('No playable audio format returned');
+          streamCache.set(videoId, { at: Date.now(), url });
+          return url;
+        } catch (err) {
+          lastErr = err;
+          streamCache.delete(videoId);
         }
-        const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-        const url = await format.decipher(yt.session.player);
-        if (!url) throw new Error('No playable audio format returned');
-        streamCache.set(videoId, { at: Date.now(), url });
-        return url;
-      } catch (err) {
-        lastErr = err;
-        streamCache.delete(videoId);
       }
     }
     throw new Error(classifyYtmError(lastErr));
