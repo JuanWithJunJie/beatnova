@@ -4,7 +4,8 @@
 import { Queue } from './player/queue.js';
 import { Store } from './store.js';
 import { itunesProvider } from './providers/itunes.js';
-import { localProvider, searchAll } from './providers/index.js';
+import { youtubeMusicProvider, isYtmEnabled, setYtmEnabled } from './providers/youtube-music.js';
+import { localProvider, searchAll, getProvider } from './providers/index.js';
 import logoUrl from '../assets/logo.svg';
 
 const HOME_SECTIONS = [
@@ -192,8 +193,14 @@ export function startApp(root) {
       go('local');
       return;
     }
-    const provider = track.provider === 'local' ? localProvider : itunesProvider;
-    const url = await provider.getStreamUrl(track).catch(() => track.streamUrl);
+    const provider = getProvider(track.provider) ?? itunesProvider;
+    let url;
+    try {
+      url = await provider.getStreamUrl(track);
+    } catch (err) {
+      toast(err?.message ?? 'That track went supernova. Try again.');
+      return;
+    }
     if (!url) { toast('That track went supernova. Try again.'); return; }
     if (audio.src !== url) audio.src = url;
     try {
@@ -267,8 +274,20 @@ export function startApp(root) {
   audio.addEventListener('play', () => { state.isPlaying = true; renderPlayer(); markPlayingRows(); });
   audio.addEventListener('pause', () => { state.isPlaying = false; renderPlayer(); markPlayingRows(); });
   audio.addEventListener('ended', () => nextTrack(true));
-  audio.addEventListener('error', () => {
-    if (queue.current) toast('That track went supernova. Skipping…');
+  let streamRetriedId = null;
+  audio.addEventListener('error', async () => {
+    const track = queue.current;
+    // Stream URLs expire: refetch once before giving up on the track.
+    if (track?.provider === 'ytmusic' && streamRetriedId !== track.id) {
+      streamRetriedId = track.id;
+      try {
+        const url = await youtubeMusicProvider.getStreamUrl(track, { forceRefresh: true });
+        audio.src = url;
+        await audio.play();
+        return;
+      } catch { /* fall through to skip */ }
+    }
+    if (track) toast('That track went supernova. Skipping…');
     if (queue.length > 1) nextTrack(true);
   });
   audio.addEventListener('timeupdate', updateSeek);
@@ -311,6 +330,7 @@ export function startApp(root) {
   function badges(track) {
     if (track.needsReAdd) return '<span class="badge badge-readd">Re-add file</span>';
     if (track.isPreview) return '<span class="badge badge-preview">30s preview</span>';
+    if (track.provider === 'ytmusic') return '<span class="badge badge-ytm">YouTube Music · full</span>';
     if (track.provider === 'local') return '<span class="badge badge-local">Local · full</span>';
     return '';
   }
@@ -433,7 +453,11 @@ export function startApp(root) {
         : '<div class="sidebar-empty">No playlists yet.<br />Hit ＋ to make your first.</div>'}
       <div class="sidebar-foot">
         <b>Free &amp; open source.</b><br />
-        Streaming previews via iTunes provider. Your files play in full.
+        Full songs via YouTube Music where available, previews as fallback, your files always in full.
+        <label class="ytm-toggle">
+          <input type="checkbox" id="ytm-toggle" ${isYtmEnabled() ? 'checked' : ''} />
+          <span>YouTube Music provider</span>
+        </label>
       </div>`;
     sidebarEl.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.onclick = () => go(btn.dataset.nav);
@@ -450,13 +474,26 @@ export function startApp(root) {
         },
       });
     };
+    const ytmToggle = $('#ytm-toggle', sidebarEl);
+    if (ytmToggle) ytmToggle.onchange = () => {
+      setYtmEnabled(ytmToggle.checked);
+      state.homeSections.clear();
+      toast(ytmToggle.checked ? 'YouTube Music provider on 🎵' : 'YouTube Music provider off — previews + local files');
+      renderAll();
+      if (state.searchQuery.trim()) runSearch(state.searchQuery);
+    };
   }
 
   async function loadHomeSection(section) {
     if (state.homeSections.has(section.title)) return;
     state.homeSections.set(section.title, 'loading');
     try {
-      const tracks = await itunesProvider.homeSection(section.seed, { limit: 12 });
+      // Full songs first (YouTube Music), previews as honest fallback.
+      let tracks = [];
+      if (isYtmEnabled() && youtubeMusicProvider.availability().available) {
+        tracks = await youtubeMusicProvider.homeSection(section.seed, { limit: 12 }).catch(() => []);
+      }
+      if (!tracks.length) tracks = await itunesProvider.homeSection(section.seed, { limit: 12 });
       state.homeSections.set(section.title, tracks);
     } catch {
       state.homeSections.set(section.title, 'error');
@@ -468,8 +505,9 @@ export function startApp(root) {
     const recents = store.recents.slice(0, 12);
     viewEl.innerHTML = `
       <h1 class="page-title">Feel the beat. <span style="background:var(--gradient);-webkit-background-clip:text;background-clip:text;color:transparent">Own the music.</span></h1>
-      <p class="page-sub">Free, open-source, no ads, no account. Search the catalog for
-      <b>30-second previews</b>, or drop in your own files for <b>full playback</b>.</p>
+      <p class="page-sub">Free, open-source, no ads, no account. <b>Full songs</b> via
+      YouTube Music where available, honest <b>30-second previews</b> as fallback,
+      and your own files always in full.</p>
       ${recents.length ? `
         <section class="section">
           <div class="section-head"><h2>Recently played</h2>
@@ -522,7 +560,7 @@ export function startApp(root) {
     let body;
     if (!state.searchQuery.trim()) {
       body = emptyState('⌕', 'Search Beatnova',
-        'Songs, artists, albums — plus your own local files. Catalog results play as official 30-second previews in v0.1.');
+        'Songs, artists, albums — plus your own local files. Full songs via YouTube Music where available; previews are badged.');
     } else if (state.searchState === 'loading') {
       body = '<div class="loading-note">Searching the nova…</div>';
     } else if (state.searchState === 'error') {
@@ -539,7 +577,7 @@ export function startApp(root) {
     viewEl.innerHTML = `
       <h1 class="page-title">Search</h1>
       <p class="page-sub">${state.searchQuery
-        ? `Results for <b>“${esc(state.searchQuery)}”</b> — catalog tracks are badged <span class="badge badge-preview">30s preview</span>, your files play in full.`
+        ? `Results for <b>“${esc(state.searchQuery)}”</b> — <span class="badge badge-ytm">YouTube Music · full</span> plays in full, <span class="badge badge-preview">30s preview</span> is a preview.${state.searchErrors?.length ? `<br />${esc(state.searchErrors[0].message)}` : ''}`
         : 'Type above to search. Your local files are searched too.'}</p>
       ${body}`;
     const list = $('[data-search-list]', viewEl);
@@ -849,6 +887,7 @@ export function startApp(root) {
       const { tracks, errors } = await searchAll(query, { signal: searchAbort.signal });
       if (state.searchQuery !== query) return;
       state.searchResults = tracks;
+      state.searchErrors = errors;
       state.searchState = tracks.length || !errors.length ? 'done' : 'error';
     } catch (err) {
       if (err?.name === 'AbortError') return;

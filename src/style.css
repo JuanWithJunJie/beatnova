@@ -243,6 +243,9 @@ h1.page-title {
   padding: 2px 7px; border-radius: 99px; vertical-align: 1px;
 }
 .badge-preview { background: rgba(255, 176, 32, 0.16); color: var(--amber); }
+.badge-ytm { background: rgba(255, 46, 136, 0.16); color: #ff5da2; }
+.ytm-toggle { display: flex; align-items: center; gap: 7px; margin-top: 9px; cursor: pointer; color: var(--text-2); }
+.ytm-toggle input { accent-color: #ff2e88; }
 .badge-local { background: rgba(46, 213, 115, 0.15); color: #2ed573; }
 .badge-readd { background: rgba(255, 71, 87, 0.15); color: #ff4757; }
 

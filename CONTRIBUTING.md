@@ -7,7 +7,8 @@ Beatnova is built to be extended. The fastest way in:
 Providers are how Beatnova gets new catalogs. Implement the small interface
 in [docs/providers.md](docs/providers.md), register it in
 `src/providers/index.js`, add a parser test with a fixture, and open a PR.
-Wanted: YouTube Music, SoundCloud, Jamendo, Subsonic/Jellyfin.
+Shipped: YouTube Music (full songs), iTunes previews, local files.
+Wanted: SoundCloud, Jamendo, Subsonic/Jellyfin, Internet Archive.
 
 ## 🖥️ Make the desktop build real
 

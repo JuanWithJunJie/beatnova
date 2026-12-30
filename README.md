@@ -10,11 +10,16 @@ player, and catalogs plug in as providers anyone can contribute.
 
 No ads. No account. No subscription holding your library hostage.
 
-> **v0.1 honest status:** the shipped streaming provider plays official
-> **30-second previews** from the iTunes catalog (badged in the UI, never
-> disguised as full songs). Your **own local files play in full** today.
-> Full-song streaming providers (YouTube Music, SoundCloud, …) are the
-> roadmap — and the main way to contribute.
+> **v0.2 honest status:** the **YouTube Music provider plays full songs**
+> (anonymous, unofficial Innertube) in the **desktop app** and in
+> **web dev** (`npm run dev`, via a dev proxy). A deployed web build
+> can't call Innertube (no CORS headers), so there Beatnova honestly
+> falls back to badged **30-second iTunes previews** + your **local
+> files in full**. YouTube can bot-block some IPs (datacenter/VPN) or
+> demand login/PO token at any time — failures degrade to previews with
+> a clear message, never a crash. Using YouTube Music this way may
+> violate YouTube's Terms of Service; Beatnova is not affiliated with
+> YouTube or Google. Details: [docs/providers.md](docs/providers.md).
 
 <!-- TODO: replace with a real screenshot of the app once the first desktop build exists. -->
 
@@ -24,7 +29,10 @@ No ads. No account. No subscription holding your library hostage.
   (off/all/one), seek, volume, play-next, keyboard shortcuts
   (`Space`, `←/→` seek, `↑/↓` volume, `N`/`P`, `Q` queue, `/` search),
   Media Session integration (OS media keys + lock-screen metadata)
-- 🔎 **Search** across all providers at once, with honest preview badges
+- 🎵 **Full songs** via the YouTube Music provider (desktop + web dev),
+  with a sidebar toggle to disable it
+- 🔎 **Search** across all providers at once — local files first, then
+  full songs, then badged previews; duplicates merged
 - 🏠 **Home rows** — Moroccan & Arabic, Trending Pop, Hip-Hop Heat,
   Chill Nova, plus your recently played
 - ♥ **Liked songs & playlists** — create/rename/delete, persisted locally,
@@ -54,7 +62,8 @@ Open http://127.0.0.1:5173 — search something, press play, or drop your
 own MP3s onto the window.
 
 ```bash
-npm test        # unit tests: queue, store, provider parsers
+npm test        # unit tests: queue, store, provider parsers, fallback
+npm run test:live  # live YouTube Music smoke test (network-dependent)
 npm run build   # production build into dist/
 ```
 
@@ -78,7 +87,8 @@ src/
   store.js             Liked / playlists / recents (localStorage)
   player/queue.js      Pure queue logic (shuffle/repeat/order) — unit-tested
   providers/
-    index.js           Registry + search-all fan-out
+    index.js           Registry + search-all fan-out + merge/dedupe
+    youtube-music.js   YouTube Music (Innertube) — full songs, anonymous
     itunes.js          iTunes Search API — 30s previews, no key, CORS-open
     local.js           Your files — full playback via object URLs
 src-tauri/             Desktop shell (Tauri v2)
@@ -91,17 +101,19 @@ a framework would add weight without adding power, and vanilla keeps the
 contributor door wide open. The testable logic (queue, store, parsers)
 lives in framework-free modules.
 
-### Why previews first?
+### Why providers?
 
 A Metrolist-style full-song client needs the unofficial YouTube Music
-(Innertube) API — powerful, but complex, fragile, and ToS-gray. Beatnova
-doesn't fake it. v0.1 ships the player, the library, local files, and a
-legal preview provider; full-song catalogs arrive as **providers**, where
-each one's trade-offs are isolated and documented.
+(Innertube) API — powerful, but fragile and ToS-gray. Beatnova isolates
+that risk in a **provider**: if YouTube changes the rules tomorrow, the
+player, library, local files, and preview provider keep working, and
+the YTM provider can be fixed, disabled, or removed without touching
+core. Same for every future catalog.
 
 ## Roadmap
 
-- [ ] **YouTube Music provider** (Innertube) — full-song streaming
+- [x] **YouTube Music provider** (Innertube) — full-song streaming
+      (desktop + web dev; verify on a home connection)
 - [ ] SoundCloud + Jamendo providers
 - [ ] Synced lyrics
 - [ ] Downloads / offline cache
