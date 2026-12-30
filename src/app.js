@@ -5,16 +5,16 @@
 import { Queue } from './player/queue.js';
 import { createPlayer } from './player/controller.js';
 import { Store } from './store.js';
+import { EventLog, eventsKey } from './events.js';
 import { Profiles, libraryKey } from './profiles.js';
 import { AUTH_CONFIG, isProviderConfigured } from './config/auth.js';
 import { AUTH_PROVIDERS, buildAuthUrl, parseAuthCallback, fetchProfile, makeState } from './auth.js';
-import { loadSettings, saveSettings, applySettings } from './customize.js';
+import { loadSettings, saveSettings, applySettings, resolveTheme, toggledTheme } from './customize.js';
 import { fetchLrclibLyrics, activeLineIndex } from './lyrics.js';
 import { createCatalog } from './catalog.js';
 import { createActions, createSubmits, createInputs } from './actions.js';
-import { $, $$, esc, fmtTime, artUrl } from './ui/html.js';
+import { $, $$, esc, fmtTime } from './ui/html.js';
 import { icon } from './ui/icons.js';
-import { paletteFromImage } from './ui/cover-colors.js';
 import { waveMask } from './ui/waveform.js';
 import { toast, closeMenu } from './ui/overlays.js';
 import { shell, panel, stage, nowPlaying, profileButton, lyrics as lyricsHtml } from './views/shell.js';
@@ -43,15 +43,23 @@ export function startApp(root) {
 
   const ctx = {
     store: new Store(storage, 'beatnova.signed-out'),
+    events: new EventLog(storage, eventsKey('signed-out')),
     settings: loadSettings(storage),
     profiles: new Profiles(storage),
     catalog: createCatalog(),
     authProviders: AUTH_PROVIDERS.filter((p) => isProviderConfigured(AUTH_CONFIG, p)),
+    isDesktop: '__TAURI_INTERNALS__' in window,
     route: { name: 'home', id: '' },
-    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '' },
+    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '', authDesktop: null, authUrl: '' },
     motionOk: () => ctx.settings.motion && !stillQuery.matches,
   };
-  const applyLook = () => applySettings(ctx.settings, document.documentElement, { prefersLight: lightQuery.matches });
+  const applyLook = () => {
+    applySettings(ctx.settings, document.documentElement, { prefersLight: lightQuery.matches });
+    const label = `Switch to ${resolveTheme(ctx.settings.theme, lightQuery.matches) === 'dark' ? 'White' : 'Black'} theme`;
+    $$('[data-act="toggle-theme"]', root).forEach((el) => { el.setAttribute('aria-label', label); el.title = label; });
+    $$('[data-act="setting"][data-key="theme"]', root).forEach((el) =>
+      el.setAttribute('aria-pressed', String(el.dataset.value === ctx.settings.theme)));
+  };
   applyLook();
   lightQuery.addEventListener('change', applyLook);
 
@@ -68,6 +76,7 @@ export function startApp(root) {
       queue: () => paintPanel(),
       volume: () => paintVolume(),
       recent: () => { if (ctx.route.name === 'history') ctx.render(); },
+      event: (type, track, data) => ctx.events.record(type, { track, ...data }),
     },
   });
   const { player } = ctx;
@@ -106,7 +115,7 @@ export function startApp(root) {
     const entry = resources.get(key);
     if (entry.status === 'loading') return bones();
     if (entry.status === 'error') {
-      return `<div class="load-error"><p>${esc(entry.error?.message || 'This did not load.')}</p><button class="btn" data-act="retry" data-key="${esc(key)}">Try again</button></div>`;
+      return `<div class="load-error">${icon('alert', 28)}<p>${esc(entry.error?.message || 'This did not load.')}</p><button class="btn" data-act="retry" data-key="${esc(key)}">Try again</button></div>`;
     }
     return paint(entry.data);
   };
@@ -149,6 +158,9 @@ export function startApp(root) {
     forwardMove = false;
     shownHash = hash;
     ctx.route = parseRoute(hash);
+    if (opened && ctx.route.name === 'artist' && ctx.route.id) {
+      ctx.events.record('artist_view', { artistId: ctx.route.id });
+    }
     ctx.state.table = freshTable();
     if (ctx.route.name !== 'search') ctx.state.searchFilter = 'all';
     closeMenu();
@@ -192,11 +204,6 @@ export function startApp(root) {
   function afterPaint() {
     sync();
     paintTitle();
-    const page = $('#view .page', root);
-    const url = $('[data-wash]', $('#view', root))?.dataset.wash;
-    if (!page || !url || page.dataset.washed === url) return;
-    page.dataset.washed = url;
-    paletteFromImage(artUrl(url, 96)).then(([color]) => page.style.setProperty('--wash', color));
   }
 
   function paintTitle() {
@@ -216,7 +223,6 @@ export function startApp(root) {
   ctx.paintTable = () => { $('#table', root).innerHTML = tableRows(ctx); sync(); };
   ctx.queueChanged = () => { paintPanel(); sync(); };
 
-  let paletteFor = null;
   function paintTrack() {
     if (!signedIn()) return;
     const track = queue.current;
@@ -227,15 +233,6 @@ export function startApp(root) {
     $$('[data-wave]', root).forEach((el) => el.style.setProperty('--mask', mask));
     paintTime();
     paintTitle();
-    const artwork = track?.artwork ?? null;
-    if (artwork === paletteFor) return;
-    paletteFor = artwork;
-    if (!artwork) return;
-    paletteFromImage(artUrl(artwork, 96)).then(([a, b]) => {
-      if (paletteFor !== artwork) return;
-      root.style.setProperty('--glow-a', a);
-      root.style.setProperty('--glow-b', b);
-    });
   }
 
   function paintPanel() {
@@ -395,8 +392,15 @@ export function startApp(root) {
     ctx.settings = saveSettings(storage, { ...ctx.settings, ...patch });
     applyLook();
     if ('speed' in patch) player.setSpeed(ctx.settings.speed);
+    // Theme applies in place: no repaint, so music, scroll and focus stay.
+    if (Object.keys(patch).every((key) => key === 'theme')) return;
     if ('sidebarCollapsed' in patch && ctx.route.name !== 'settings') return;
     ctx.render();
+  };
+  ctx.toggleTheme = () => ctx.updateSettings({ theme: toggledTheme(ctx.settings, lightQuery.matches) });
+  ctx.recordSearch = (query) => {
+    ctx.store.addSearch(query);
+    if (String(query ?? '').trim()) ctx.events.record('search', { query });
   };
   ctx.profileChanged = () => { $('#profile-btn', root).innerHTML = profileButton(ctx.profiles.active); ctx.render(); };
 
@@ -416,10 +420,12 @@ export function startApp(root) {
   ctx.enter = ({ shelves = [] } = {}) => {
     const profile = ctx.profiles.active;
     ctx.store = new Store(storage, libraryKey(profile.id));
+    ctx.events = new EventLog(storage, eventsKey(profile.id));
     if (shelves.length) ctx.store.setShelves(shelves);
     Object.assign(ctx.state, { panel: null, libFilter: null, lyrics: null, authError: '' });
     root.innerHTML = `${shell()}<dialog class="stage" id="stage" aria-label="Full screen player"></dialog>`;
     $('#profile-btn', root).innerHTML = profileButton(profile);
+    applyLook();
     player.applyVolume();
     paintVolume();
     const main = $('#main', root);
@@ -432,12 +438,37 @@ export function startApp(root) {
   };
 
   // ---------------- sign-in with Google / Discord ----------------
-  ctx.startOAuth = (provider) => {
+  ctx.startOAuth = async (provider) => {
     const state = makeState();
     sessionStorage.setItem('beatnova.oauth', JSON.stringify({ provider, state }));
-    window.location.href = buildAuthUrl(provider, {
-      clientId: AUTH_CONFIG[provider].clientId, redirectUri: `${window.location.origin}/`, state,
+    if (!ctx.isDesktop) {
+      window.location.href = buildAuthUrl(provider, {
+        clientId: AUTH_CONFIG[provider].clientId, redirectUri: `${window.location.origin}/`, state,
+      });
+      return;
+    }
+    // Desktop: the provider cannot redirect back into the app window, so
+    // sign-in opens in the system browser and the redirect link (which
+    // carries the token) is pasted back here. The redirect URI is the
+    // same loopback address registered for web dev; nothing needs to be
+    // listening on it, the browser just shows it in the address bar.
+    const url = buildAuthUrl(provider, {
+      clientId: AUTH_CONFIG[provider].clientId, redirectUri: 'http://127.0.0.1:5173/', state,
     });
+    Object.assign(ctx.state, { authDesktop: provider, authUrl: url, authError: '' });
+    ctx.showAuth({ create: true });
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(url);
+    } catch { /* the sign-in link is on screen to copy by hand */ }
+  };
+  ctx.finishOAuthPaste = (text) => {
+    const callback = parseAuthCallback(String(text ?? '').trim());
+    if (!callback.accessToken && !callback.error) {
+      ctx.showAuth({ create: true, error: 'That does not look like the sign-in link. Copy the whole address from your browser after signing in.' });
+      return;
+    }
+    finishOAuth(callback);
   };
   async function finishOAuth({ accessToken, state, error }) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -468,7 +499,7 @@ export function startApp(root) {
       forwardMove = true;
       ctx.closeStage();
       // Opening something from the results is what makes a search worth keeping.
-      if (ctx.route.name === 'search' && ctx.route.id && e.target.closest('#view')) ctx.store.addSearch(ctx.route.id);
+      if (ctx.route.name === 'search' && ctx.route.id && e.target.closest('#view')) ctx.recordSearch(ctx.route.id);
     }
     // On touch, tapping anywhere on a row plays it.
     const row = e.target.closest('.row');
@@ -571,14 +602,22 @@ export function startApp(root) {
     n: () => queue.current && player.next(),
     p: () => queue.current && player.prev(),
     m: press('mute'), s: press('shuffle'), r: press('repeat'),
-    q: press('panel', 'queue'), y: press('panel', 'lyrics'),
+    q: press('panel', 'queue'), y: press('panel', 'lyrics'), t: press('toggle-theme'),
     l: () => $('.player [data-like]', root)?.click(),
     f: () => ($('#stage', root).open ? ctx.closeStage() : ctx.openStage()),
     '/': () => { ctx.closeStage(); $('#search', root).focus(); $('#search', root).select(); },
     '?': () => ctx.go('#/settings/shortcuts'),
   };
   document.addEventListener('keydown', (e) => {
-    if (!signedIn() || e.ctrlKey || e.metaKey || e.altKey || $('dialog.dialog')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || $('dialog.dialog')) return;
+    if (!signedIn()) {
+      // T still switches Black/White on the login page.
+      if (e.key.toLowerCase() === 't' && !e.target.matches?.('input, textarea, select, [contenteditable]')) {
+        e.preventDefault();
+        actions['toggle-theme']();
+      }
+      return;
+    }
     const wave = e.target.closest?.('[data-wave]');
     if (wave && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
@@ -586,7 +625,7 @@ export function startApp(root) {
       return;
     }
     if (e.target.matches?.('input, textarea, select, [contenteditable]')) {
-      if (e.key === 'Enter' && e.target.id === 'search') ctx.store.addSearch(e.target.value);
+      if (e.key === 'Enter' && e.target.id === 'search') ctx.recordSearch(e.target.value);
       return;
     }
     if (e.key === ' ') {

@@ -13,6 +13,9 @@ tauri = { version = "2", features = [] }
 # HTTP plugin: lets the YouTube Music provider call Innertube from Rust,
 # bypassing WebView CORS. Scoped to YouTube hosts in capabilities/default.json.
 tauri-plugin-http = "2"
+# Opener plugin: Google/Discord sign-in opens in the system browser;
+# the redirect link is pasted back into Beatnova (docs/auth.md).
+tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

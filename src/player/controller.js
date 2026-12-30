@@ -69,6 +69,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       if (token !== loadToken) return;
       guard.reset();
       getStore().addRecent(track);
+      hooks.event?.('play_started', track);
       updateMediaSession();
       hooks.recent();
     } catch (err) {
@@ -92,8 +93,18 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     hooks.state();
   }
 
+  // A song left behind unfinished is a skip; how far in matters, so the
+  // listening log gets the position it was left at.
+  function noteSkip() {
+    const track = queue.current;
+    if (track && loadedId === track.id) {
+      hooks.event?.('skip', track, { listenedMs: Math.round(audio.currentTime * 1000) });
+    }
+  }
+
   function play(tracks, startAt = 0, from = null) {
     if (!tracks?.length) return;
+    if (queue.current && tracks[startAt]?.id !== queue.current.id) noteSkip();
     guard.reset();
     source = from;
     queue.set(tracks, startAt);
@@ -117,6 +128,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       return;
     }
     const last = queue.current;
+    if (!auto) noteSkip();
     if (queue.next({ auto })) { hooks.queue(); load(); return; }
     if (getSettings().autoplay && last && !extending) {
       extending = true;
@@ -138,6 +150,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
 
   function prev() {
     if (audio.currentTime > 3 || queue.index <= 0) { seek(0); return; }
+    noteSkip();
     queue.prev();
     hooks.queue();
     load();
@@ -145,6 +158,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
 
   function jump(pos) {
     if (pos < 0 || pos >= queue.length) return;
+    if (pos !== queue.index) noteSkip();
     guard.reset();
     queue.index = pos;
     hooks.queue();
@@ -243,7 +257,14 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   audio.addEventListener('pause', hooks.state);
   audio.addEventListener('timeupdate', hooks.time);
   audio.addEventListener('durationchange', hooks.time);
-  audio.addEventListener('ended', () => next({ auto: true }));
+  audio.addEventListener('ended', () => {
+    if (queue.current) {
+      hooks.event?.('play_completed', queue.current, {
+        listenedMs: Math.round((Number.isFinite(audio.duration) ? audio.duration : audio.currentTime) * 1000),
+      });
+    }
+    next({ auto: true });
+  });
   audio.addEventListener('error', () => {
     const track = queue.current;
     if (!track || !audio.getAttribute('src')) return;

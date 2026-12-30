@@ -32,6 +32,8 @@ export const ICON_PATHS = Object.freeze({
   expand: '<path d="M14.5 4.5h5v5M19.5 4.5l-6 6M9.5 19.5h-5v-5M4.5 19.5l6-6"/>',
   settings: '<path d="M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
   moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/>',
+  contrast: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/>',
+  alert: '<path d="M12 4 21 20H3Z"/><path d="M12 10v4.5"/>'+dot(12, 17.2),
   more: `${dot(5, 12)}${dot(12, 12)}${dot(19, 12)}`,
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
   chevronUp: '<path d="m6 14.5 6-6 6 6"/>',
@@ -56,4 +58,12 @@ export const ICON_NAMES = Object.freeze(Object.keys(ICON_PATHS));
 export function icon(name, size = 22) {
   const body = ICON_PATHS[name] ?? ICON_PATHS.music;
   return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+/** The wave logo in one color: currentColor, so it follows the theme. */
+export function logo(size = 32) {
+  const bars = [[106, 192, 128], [172, 144, 224], [238, 88, 336], [304, 144, 224], [370, 192, 128]]
+    .map(([x, y, h]) => `<rect x="${x}" y="${y}" width="42" height="${h}" rx="21"/>`).join('');
+  const spark = '<path d="M414 58Q418.7 84.5 428.8 89.2Q433.5 99.3 460 104Q433.5 108.7 428.8 118.8Q418.7 123.5 414 150Q409.3 123.5 399.2 118.8Q394.5 108.7 368 104Q394.5 99.3 399.2 89.2Q409.3 84.5 414 58Z"/>';
+  return `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true" focusable="false">${bars}${spark}</svg>`;
 }

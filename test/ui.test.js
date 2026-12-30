@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { icon, ICON_NAMES, ICON_PATHS } from '../src/ui/icons.js';
-import { extractColorsFromPixels, rgbToCss, FALLBACK_PALETTE } from '../src/ui/cover-colors.js';
+import { icon, logo, ICON_NAMES, ICON_PATHS } from '../src/ui/icons.js';
 import { wavePattern, waveMask } from '../src/ui/waveform.js';
 import { artUrl, esc, fmtTime, fmtTotal } from '../src/ui/html.js';
 
@@ -19,34 +18,11 @@ test('icons: consistent 24x24 stroke shell, currentColor, rounded ends', () => {
   assert.match(icon('nope'), /<svg/); // unknown falls back, never breaks
 });
 
-function pixels(colors) {
-  const data = [];
-  for (const [r, g, b, n] of colors) {
-    for (let i = 0; i < n; i += 1) data.push(r, g, b, 255);
-  }
-  return new Uint8ClampedArray(data);
-}
-
-test('cover colors: dominant vivid color wins, count honored', () => {
-  const palette = extractColorsFromPixels(pixels([
-    [220, 30, 60, 300], [30, 80, 220, 120], [40, 200, 90, 60],
-  ]), { stride: 1 });
-  assert.equal(palette.length, 4);
-  assert.match(palette[0], /^#[0-9a-f]{6}$/);
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(palette[0].slice(i, i + 2), 16));
-  assert.ok(r > 180 && g < 80 && b < 110, `expected red-dominant, got ${palette[0]}`);
-});
-
-test('cover colors: empty / black / transparent input falls back', () => {
-  assert.deepEqual(extractColorsFromPixels(null), [...FALLBACK_PALETTE]);
-  assert.deepEqual(extractColorsFromPixels(pixels([[0, 0, 0, 100]]), { stride: 1 }), [...FALLBACK_PALETTE]);
-  assert.equal(rgbToCss([255, 0, 16]), '#ff0010');
-});
-
-test('cover colors: a gray backdrop does not beat the colorful subject', () => {
-  const [first] = extractColorsFromPixels(pixels([[150, 150, 152, 500], [30, 90, 200, 160]]), { stride: 1 });
-  const [r, , b] = [1, 3, 5].map((i) => parseInt(first.slice(i, i + 2), 16));
-  assert.ok(b - r > 80, `expected blue, got ${first}`);
+test('logo is one color (currentColor) and the theme icon is a half circle', () => {
+  assert.match(logo(32), /fill="currentColor"/);
+  assert.doesNotMatch(logo(32), /#[0-9a-f]{3,8}/i);
+  assert.ok(ICON_NAMES.includes('contrast'));
+  assert.ok(ICON_NAMES.includes('alert'));
 });
 
 test('waveform: stable per song, different between songs, safe in a style attribute', () => {

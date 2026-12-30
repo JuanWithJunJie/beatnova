@@ -1,15 +1,37 @@
 // Profiles on this device. Each one has its own library, so switching
 // profile really switches your music. There is no Beatnova server and no
-// password: a profile is a name, a color and a library in local storage.
+// password: a profile is a name, a neutral shade and a library in local storage.
 // Google/Discord sign-in (docs/auth.md) creates the same kind of profile.
 //
 // Pure/testable; storage is injected.
 
 import { LIBRARY_KEY } from './store.js';
+import { eventsKey } from './events.js';
 import { loadSession, clearSession } from './auth.js';
 
 export const PROFILES_KEY = 'beatnova.profiles.v1';
-export const PROFILE_COLORS = Object.freeze(['#ff2e88', '#ff7a1a', '#ffb020', '#2fbf71', '#2f9bff', '#8f6bff']);
+// Six neutral shades, light to dark. Profiles saved with an old color
+// still load: the color is mapped to the nearest shade by lightness.
+export const PROFILE_SHADES = Object.freeze(['#f5f5f5', '#d4d4d4', '#a3a3a3', '#737373', '#404040', '#171717']);
+
+const lightness = (hex) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex ?? ''));
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+};
+
+/** Any saved color (or none) as one of the six neutral shades. */
+export function profileShade(color) {
+  if (PROFILE_SHADES.includes(color)) return color;
+  const l = lightness(color);
+  if (l === null) return PROFILE_SHADES[2];
+  return PROFILE_SHADES.reduce((best, shade) =>
+    (Math.abs(lightness(shade) - l) < Math.abs(lightness(best) - l) ? shade : best));
+}
+
+/** Initial letter color that stays readable on a shade. */
+export const shadeInk = (color) => (lightness(profileShade(color)) > 0.35 ? '#000000' : '#ffffff');
 export const libraryKey = (profileId) => `beatnova.library.${profileId}`;
 
 function normalizeProfile(input) {
@@ -18,7 +40,7 @@ function normalizeProfile(input) {
   return {
     id: String(input.id),
     name,
-    color: PROFILE_COLORS.includes(input.color) ? input.color : PROFILE_COLORS[0],
+    color: profileShade(input.color),
     provider: typeof input.provider === 'string' ? input.provider : 'guest',
     email: input.email ?? null,
     avatarUrl: input.avatarUrl ?? null,
@@ -104,6 +126,7 @@ export class Profiles {
     if (this.activeId === id) this.activeId = null;
     try {
       this.storage.removeItem(libraryKey(id));
+      this.storage.removeItem(eventsKey(id));
       // Otherwise the next first profile would inherit the old copy.
       if (!this.list.length) this.storage.removeItem(LIBRARY_KEY);
     } catch { /* already gone */ }

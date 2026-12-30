@@ -23,13 +23,17 @@ stays on your device.
 
 ## Features
 
-- **Colored by your music.** The app takes its glow and page colors from the
-  cover you are playing. The seek bar is drawn as wave bars, like the logo.
+- **Strictly black and white.** Black theme, White theme, or match your
+  device (top-bar switch, `T`, or Settings). Only cover art keeps color.
+  The seek bar is drawn as wave bars, like the logo.
 - **Full songs** through the YouTube Music provider (desktop + web dev).
   Press play on a chart entry and Beatnova finds the full recording first.
-- **Home** with your recent songs, live top songs, more from artists you
-  play often, and the genres you choose (Moroccan, Raï, Afrobeats, French
-  rap and more).
+- **Home** with your recent songs, live top songs, the genres you choose
+  (Moroccan, Raï, Afrobeats, French rap and more) — and, once you have
+  listened, recommendations from your own listening: Continue listening,
+  your top tracks and artists this week, Jump back in, and Because you
+  listened to. Worked out on this device from your listening data;
+  nothing is sent anywhere (Settings > Your data to export or clear it).
 - **Explore and Charts**: grouped search, 18 genres, and a daily Top 50 for
   17 countries.
 - **Artist and album pages** that work on every host, with follow and save.
@@ -41,8 +45,8 @@ stays on your device.
 - **Profiles**: several people can share a device, each with their own
   library. Optional Google/Discord sign-in with your own client IDs
   ([docs/auth.md](docs/auth.md)).
-- **Settings that do something**: dark, light or matching theme, six
-  accents, spacing, animations, home genres, backup and restore.
+- **Settings that do something**: Black, White or matching theme, spacing,
+  animations, home genres, backup and restore.
 - **Keyboard shortcuts** (press `?`), phone layout, reduced motion.
 - **No dead buttons**: a test fails if any control has no action.
 
@@ -68,14 +72,34 @@ npm run build   # production build into dist/
 
 ## Desktop
 
+**Windows installer, no Rust needed:** the
+[Desktop workflow](.github/workflows/desktop.yml) builds it on GitHub.
+Once it is on the default branch: Actions tab → **Desktop (Windows)** →
+**Run workflow**, then download the `beatnova-windows-installer`
+artifact. Pushing a version tag (`v0.6.0`) also publishes a GitHub
+Release with the installer attached.
+
+Build it yourself instead:
+
 ```bash
 npm install
-npm run desktop        # dev window (needs Rust + platform webview)
-npm run desktop:build  # installer
+npx tauri icon assets/logo.svg   # mono icon set (once)
+npm run desktop                  # dev window (needs Rust + platform webview)
+npm run desktop:build            # installer
 ```
 
 Prerequisites (Rust, WebView2 on Windows, …) and current status:
-[docs/desktop.md](docs/desktop.md).
+[docs/desktop.md](docs/desktop.md). Sign-in (device profiles, optional
+Google/Discord): [docs/auth.md](docs/auth.md).
+
+## Your data and privacy
+
+There is no Beatnova server, no account sync and no tracking. Each
+profile's library (likes, playlists, history) and listening data
+(plays, skips, likes, searches — capped at the last 2,000 events) live
+in local storage on your device, per profile. Home recommendations
+are computed from that data locally. Export or clear everything in
+Settings > Your data; deleting a profile deletes its data with it.
 
 ## How it works
 
@@ -85,10 +109,11 @@ src/
   actions.js           What every button, form and field does, in one table
   catalog.js           One place to ask for music; finds full versions
   views/               One file per kind of page
-  ui/                  Icons, shared markup, menus, dialogs, wave bars, colors
+  ui/                  Icons, shared markup, menus, dialogs, wave bars
   player/controller.js Audio, retries, fades, sleep timer, media keys
   player/queue.js      Pure queue logic (shuffle/repeat/order)
   store.js             One profile's library, with backup and restore
+  events.js            Listening events + home recommendation ranking
   profiles.js          Profiles on this device
   customize.js         Device settings
   auth.js              Google/Discord OAuth helpers

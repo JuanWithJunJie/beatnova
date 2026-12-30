@@ -4,10 +4,26 @@ Beatnova's desktop app is the same web frontend wrapped in a native window
 with [Tauri v2](https://tauri.app). The scaffold lives in `src-tauri/`
 (window config, bundle id `app.beatnova`, icon, minimal Rust shell).
 
-> **Status:** the scaffold is committed and configured, but the desktop
-> binary has **not been built or tested yet** (the machine that produced
-> v0.1 had no Rust toolchain). First successful build + fixes are a great
-> first contribution. The web version (`npm run dev`) is the tested path.
+> **Status:** the Windows installer builds in GitHub Actions
+> (`.github/workflows/desktop.yml`) — no local Rust needed. A manual
+> run needs the workflow on the default branch; a version tag
+> (`v0.6.0`) builds and publishes a Release with the installer.
+> Local builds (below) need the Rust toolchain.
+
+## Get the Windows installer from GitHub Actions
+
+1. Merge the branch carrying `.github/workflows/desktop.yml` to the
+   default branch (GitHub only offers "Run workflow" for workflows
+   there), or push a `v*` tag pointing at a commit that contains it.
+2. Actions tab → **Desktop (Windows)** → **Run workflow** (manual), or
+   just push the tag for a Release build.
+3. Download the `beatnova-windows-installer` artifact from the run,
+   or the installer from the Release page on a tag build.
+
+The workflow runs the test suite, generates the black-and-white icon
+set from `assets/logo.svg`, and builds the NSIS installer. Optional
+Google/Discord client IDs come from the `VITE_GOOGLE_CLIENT_ID` /
+`VITE_DISCORD_CLIENT_ID` repository variables (see docs/auth.md).
 
 ## Prerequisites
 
@@ -48,9 +64,10 @@ compiles Rust dependencies and takes a few minutes.
 
 - App identity: product name **Beatnova**, identifier **`app.beatnova`**
   (matches the brand pack; don't change it — OSes treat it as the app).
-- Icon: `src-tauri/icons/icon.png` is the Wave Burst logo at 512×512.
-  Generate the full icon set with `npx tauri icon assets/logo-512.png`
-  before a release build.
+- Icon: generated from the black-and-white `assets/logo.svg` with
+  `npx tauri icon assets/logo.svg` (CI does this automatically; run it
+  once before a local release build). The generated files are build
+  output, not committed.
 - Native features (global media keys, Discord Rich Presence, downloads) belong in `src-tauri/src/main.rs`
   as Tauri commands, exposed to the frontend behind feature checks so the
   web build keeps working.

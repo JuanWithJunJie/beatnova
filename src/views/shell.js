@@ -2,11 +2,10 @@
 // and the full screen player.
 
 import { esc } from '../ui/html.js';
-import { icon } from '../ui/icons.js';
+import { icon, logo } from '../ui/icons.js';
 import { art, artistLink, likeButton, playPause, previewTag } from '../ui/components.js';
 import { parsePlainLyrics } from '../lyrics.js';
 import { avatar } from './auth.js';
-import logoUrl from '../../assets/logo.svg';
 
 const NAV = [['home', 'Home', '#/home'], ['search', 'Explore', '#/search'], ['charts', 'Charts', '#/charts']];
 const navLinks = (extra = []) => [...NAV, ...extra].map(([name, label, href]) => `
@@ -31,10 +30,9 @@ const wave = `
 const sleepButton = `<button class="icon-btn" data-act="sleep-menu" data-on="sleep" aria-pressed="false" aria-haspopup="menu" aria-label="Sleep timer" title="Sleep timer">${icon('moon', 20)}</button>`;
 
 export const shell = () => `
-  <div class="glow" aria-hidden="true"><i></i><i></i></div>
   <div class="layout" id="layout">
     <aside class="sidebar">
-      <div class="brand"><a href="#/home" aria-label="Beatnova home"><img src="${logoUrl}" alt="" width="32" height="32" /><b>Beatnova</b></a>
+      <div class="brand"><a href="#/home" aria-label="Beatnova home">${logo(32)}<b>Beatnova</b></a>
         <button class="icon-btn" data-act="toggle-sidebar" aria-label="Resize sidebar" title="Resize sidebar">${icon('panel', 20)}</button></div>
       <nav aria-label="Main">${navLinks()}</nav>
       <div class="library" id="library"></div>
@@ -45,6 +43,7 @@ export const shell = () => `
         <label class="searchbox">${icon('search', 20)}
           <input id="search" data-input="search" type="search" placeholder="Songs, artists or albums" autocomplete="off" spellcheck="false" aria-label="Search" />
           <kbd>/</kbd></label>
+        <button class="icon-btn theme-toggle" data-act="toggle-theme" aria-label="Switch to White theme" title="Switch to White theme">${icon('contrast', 20)}</button>
         <button class="profile-btn" id="profile-btn" data-act="profile-menu" aria-haspopup="menu" aria-label="Your profile"></button>
       </header>
       <main id="view" tabindex="-1"></main>
@@ -125,7 +124,6 @@ export function panel(ctx) {
 export function stage(ctx) {
   const track = ctx.player.queue.current;
   return `
-    <div class="glow"><i></i><i></i></div>
     <div class="stage-top"><span>${ctx.player.source?.label ? `Playing from <b>${esc(ctx.player.source.label)}</b>` : ''}</span><div>${sleepButton}${btn('panel', 'queue', 'Queue', 'data-value="queue"', 22)}${btn('close-stage', 'chevronDown', 'Close full screen player', '', 26)}</div></div>
     <div class="stage-main">
       <div class="stage-song">${art(track?.artwork, { size: 800, eager: true })}

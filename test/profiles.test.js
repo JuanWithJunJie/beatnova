@@ -56,7 +56,7 @@ test('a returning Google or Discord user keeps their profile, and no token is st
   profiles.add({ id: 'google:1', name: 'New', provider: 'google' });
   assert.equal(profiles.list.length, 1);
   assert.equal(profiles.active.name, 'New');
-  assert.equal(profiles.active.color, '#2f9bff');
+  assert.equal(profiles.active.color, '#a3a3a3'); // old color mapped to a neutral shade
   assert.doesNotMatch(storage.getItem(PROFILES_KEY), /secret/);
 });
 

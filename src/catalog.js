@@ -9,30 +9,30 @@ import { youtubeMusicProvider, isYtmEnabled } from './providers/youtube-music.js
 import { itunesProvider, isItunesId } from './providers/itunes.js';
 import { getProvider, searchAll } from './providers/index.js';
 
-const chart = (id, title, color, genre, country = 'us') => ({ id, title, color, genre, country });
-const mix = (id, title, color, artists) => ({ id, title, color, artists });
+const chart = (id, title, genre, country = 'us') => ({ id, title, genre, country });
+const mix = (id, title, artists) => ({ id, title, artists });
 
 // Genres: home shelves and the Explore tiles. `genre` is an Apple chart
 // genre id; `artists` builds a mix where Apple has no useful chart.
 export const GENRES = Object.freeze([
-  mix('moroccan', 'Moroccan', '#c1272d', ['Saad Lamjarred', 'ElGrande Toto', 'Dystinct', 'Manal', 'Hatim Ammor', 'Inkonnu']),
-  mix('rai', 'Raï', '#0f7b6c', ['Khaled', 'Cheb Mami', 'Soolking', 'Cheb Bilal', 'Faudel', 'Cheb Hasni']),
-  mix('arabic', 'Arabic', '#b4540a', ['Amr Diab', 'Nancy Ajram', 'Elissa', 'Sherine', 'Cairokee', 'Wegz']),
-  chart('pop', 'Pop', '#d6246e', 14),
-  chart('hiphop', 'Hip-hop', '#a83f12', 18),
-  chart('frenchrap', 'French rap', '#2446b8', 18, 'fr'),
-  mix('afrobeats', 'Afrobeats', '#1c7c3c', ['Burna Boy', 'Wizkid', 'Rema', 'Tems', 'Ayra Starr', 'Asake']),
-  chart('rnb', 'R&B and soul', '#7a2a86', 15),
-  mix('chill', 'Chill', '#2f6f8f', ['Nujabes', 'Kupla', 'idealism', 'jinsang', 'Tomppabeats', 'potsu']),
-  chart('electronic', 'Electronic', '#0a6f9e', 7),
-  chart('dance', 'Dance', '#b01c8b', 17),
-  chart('rock', 'Rock', '#8a1f1f', 21),
-  chart('alternative', 'Alternative', '#54603a', 20),
-  chart('latin', 'Latin', '#c23b0e', 12),
-  chart('country', 'Country', '#8b5a1e', 6),
-  chart('jazz', 'Jazz', '#3a4a8c', 11),
-  chart('classical', 'Classical', '#5e5470', 5),
-  chart('soundtrack', 'Soundtracks', '#3d6b5c', 16),
+  mix('moroccan', 'Moroccan', ['Saad Lamjarred', 'ElGrande Toto', 'Dystinct', 'Manal', 'Hatim Ammor', 'Inkonnu']),
+  mix('rai', 'Raï', ['Khaled', 'Cheb Mami', 'Soolking', 'Cheb Bilal', 'Faudel', 'Cheb Hasni']),
+  mix('arabic', 'Arabic', ['Amr Diab', 'Nancy Ajram', 'Elissa', 'Sherine', 'Cairokee', 'Wegz']),
+  chart('pop', 'Pop', 14),
+  chart('hiphop', 'Hip-hop', 18),
+  chart('frenchrap', 'French rap', 18, 'fr'),
+  mix('afrobeats', 'Afrobeats', ['Burna Boy', 'Wizkid', 'Rema', 'Tems', 'Ayra Starr', 'Asake']),
+  chart('rnb', 'R&B and soul', 15),
+  mix('chill', 'Chill', ['Nujabes', 'Kupla', 'idealism', 'jinsang', 'Tomppabeats', 'potsu']),
+  chart('electronic', 'Electronic', 7),
+  chart('dance', 'Dance', 17),
+  chart('rock', 'Rock', 21),
+  chart('alternative', 'Alternative', 20),
+  chart('latin', 'Latin', 12),
+  chart('country', 'Country', 6),
+  chart('jazz', 'Jazz', 11),
+  chart('classical', 'Classical', 5),
+  chart('soundtrack', 'Soundtracks', 16),
 ]);
 export const DEFAULT_SHELVES = Object.freeze(['moroccan', 'pop', 'hiphop', 'chill', 'afrobeats']);
 export const getGenre = (id) => GENRES.find((g) => g.id === id) ?? null;
