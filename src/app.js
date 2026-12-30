@@ -9,10 +9,10 @@ import { localProvider, searchAll, getProvider } from './providers/index.js';
 import logoUrl from '../assets/logo.svg';
 
 const HOME_SECTIONS = [
-  { title: 'Moroccan & Arabic', hint: 'From home, with love', seed: 'Saad Lamjarred Moroccan' },
-  { title: 'Trending Pop', hint: 'What everyone is playing', seed: 'pop hits' },
-  { title: 'Hip-Hop Heat', hint: 'Turn it up', seed: 'hip hop' },
-  { title: 'Chill Nova', hint: 'Slow down, float', seed: 'chill lofi' },
+  { title: 'Moroccan & Arabic', seed: 'Saad Lamjarred Moroccan' },
+  { title: 'Trending Pop', seed: 'pop hits' },
+  { title: 'Hip-Hop', seed: 'hip hop' },
+  { title: 'Chill', seed: 'chill lofi' },
 ];
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -61,7 +61,7 @@ export function startApp(root) {
       <footer class="player" id="player"></footer>
     </div>
     <aside class="queue-drawer" id="queue-drawer" aria-label="Play queue"></aside>
-    <div class="drag-overlay" id="drag-overlay"><div class="inner">Drop your music 🎵<small>Files stay on your device. Full playback, no upload.</small></div></div>
+    <div class="drag-overlay" id="drag-overlay"><div class="inner">Drop audio files<small>Files stay on this device.</small></div></div>
     <div class="toasts" id="toasts"></div>
   `;
 
@@ -91,7 +91,7 @@ export function startApp(root) {
         ${inputValue !== null ? `<input type="text" id="modal-input" value="${esc(inputValue)}" maxlength="80" />` : ''}
         <div class="modal-actions">
           <button class="btn" data-act="cancel">Cancel</button>
-          <button class="btn ${danger ? '' : 'btn-gradient'}" data-act="confirm" ${danger ? 'style="background:#ff4757;color:#fff"' : ''}>${esc(confirmLabel)}</button>
+          <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-act="confirm">${esc(confirmLabel)}</button>
         </div>
       </div>`;
     document.body.appendChild(backdrop);
@@ -159,7 +159,7 @@ export function startApp(root) {
       if (act === 'next') { queue.playNext(track); toast('Playing next'); renderQueue(); renderPlayer(); }
       if (act === 'queue') { queue.add(track); toast('Added to queue'); renderQueue(); renderPlayer(); }
       if (act === 'like') {
-        toast(store.toggleLike(track) ? 'Added to Liked ♥' : 'Removed from Liked');
+        toast(store.toggleLike(track) ? 'Added to Liked' : 'Removed from Liked');
         renderAll();
       }
       if (act === 'new-playlist') {
@@ -189,7 +189,7 @@ export function startApp(root) {
     const track = queue.current;
     if (!track) return;
     if (track.needsReAdd) {
-      toast('That local file needs re-adding — drop it in again 🎵');
+      toast('That local file needs re-adding — drop it in again.');
       go('local');
       return;
     }
@@ -198,10 +198,10 @@ export function startApp(root) {
     try {
       url = await provider.getStreamUrl(track);
     } catch (err) {
-      toast(err?.message ?? 'That track went supernova. Try again.');
+      toast(err?.message ?? 'Could not play that track. Try again.');
       return;
     }
-    if (!url) { toast('That track went supernova. Try again.'); return; }
+    if (!url) { toast('Could not play that track. Try again.'); return; }
     if (audio.src !== url) audio.src = url;
     try {
       await audio.play();
@@ -232,7 +232,7 @@ export function startApp(root) {
       // Nothing queued: play recents or first home section as a starter.
       const starter = store.recents.filter((t) => !t.needsReAdd);
       if (starter.length) { playTracks(starter, 0); return; }
-      toast('Pick a song first 🎵');
+      toast('Pick a song first.');
       return;
     }
     if (audio.paused) playCurrent();
@@ -287,7 +287,7 @@ export function startApp(root) {
         return;
       } catch { /* fall through to skip */ }
     }
-    if (track) toast('That track went supernova. Skipping…');
+    if (track) toast('Could not play that track. Skipping…');
     if (queue.length > 1) nextTrack(true);
   });
   audio.addEventListener('timeupdate', updateSeek);
@@ -316,7 +316,7 @@ export function startApp(root) {
     const max = Number(input.max) || 1;
     const pct = Math.min(100, Math.max(0, (Number(input.value) / max) * 100));
     input.style.background =
-      `linear-gradient(90deg, #ff2e88, #ff6a00 ${pct}%, var(--surface-raised) ${pct}%)`;
+      `linear-gradient(90deg, var(--accent) ${pct}%, var(--range-track) ${pct}%)`;
   }
 
   function markPlayingRows() {
@@ -372,7 +372,7 @@ export function startApp(root) {
       row.addEventListener('dblclick', play);
       row.querySelector('[data-row-play]').addEventListener('click', play);
       row.querySelector('[data-row-like]')?.addEventListener('click', () => {
-        toast(store.toggleLike(track) ? 'Added to Liked ♥' : 'Removed from Liked');
+        toast(store.toggleLike(track) ? 'Added to Liked' : 'Removed from Liked');
         renderAll();
       });
       row.querySelector('[data-row-menu]').addEventListener('click', (e) => {
@@ -409,7 +409,7 @@ export function startApp(root) {
         <div class="big">${big}</div>
         <h3>${esc(title)}</h3>
         <p>${esc(body)}</p>
-        ${buttonLabel ? `<button class="btn btn-gradient" data-empty-action="${action}">${esc(buttonLabel)}</button>` : ''}
+        ${buttonLabel ? `<button class="btn btn-primary" data-empty-action="${action}">${esc(buttonLabel)}</button>` : ''}
       </div>`;
   }
 
@@ -431,10 +431,7 @@ export function startApp(root) {
     sidebarEl.innerHTML = `
       <div class="brand">
         <img src="${logoUrl}" alt="Beatnova logo" />
-        <div>
-          <div class="wordmark">Beat<span class="nova">nova</span></div>
-          <div class="tagline">Feel the beat. Own the music.</div>
-        </div>
+        <div class="wordmark">Beatnova</div>
       </div>
       ${nav.map(([view, icon, label, count]) => `
         <button class="nav-item ${state.view === view ? 'active' : ''}" data-nav="${view}">
@@ -452,8 +449,7 @@ export function startApp(root) {
           </button>`).join('')
         : '<div class="sidebar-empty">No playlists yet.<br />Hit ＋ to make your first.</div>'}
       <div class="sidebar-foot">
-        <b>Free &amp; open source.</b><br />
-        Full songs via YouTube Music where available, previews as fallback, your files always in full.
+        Free and open source.
         <label class="ytm-toggle">
           <input type="checkbox" id="ytm-toggle" ${isYtmEnabled() ? 'checked' : ''} />
           <span>YouTube Music provider</span>
@@ -478,7 +474,7 @@ export function startApp(root) {
     if (ytmToggle) ytmToggle.onchange = () => {
       setYtmEnabled(ytmToggle.checked);
       state.homeSections.clear();
-      toast(ytmToggle.checked ? 'YouTube Music provider on 🎵' : 'YouTube Music provider off — previews + local files');
+      toast(ytmToggle.checked ? 'YouTube Music provider on' : 'YouTube Music provider off — previews and local files');
       renderAll();
       if (state.searchQuery.trim()) runSearch(state.searchQuery);
     };
@@ -504,10 +500,7 @@ export function startApp(root) {
   function renderHome() {
     const recents = store.recents.slice(0, 12);
     viewEl.innerHTML = `
-      <h1 class="page-title">Feel the beat. <span style="background:var(--gradient);-webkit-background-clip:text;background-clip:text;color:transparent">Own the music.</span></h1>
-      <p class="page-sub">Free, open-source, no ads, no account. <b>Full songs</b> via
-      YouTube Music where available, honest <b>30-second previews</b> as fallback,
-      and your own files always in full.</p>
+      <h1 class="page-title">Home</h1>
       ${recents.length ? `
         <section class="section">
           <div class="section-head"><h2>Recently played</h2>
@@ -529,7 +522,7 @@ export function startApp(root) {
         }
         return `
           <section class="section">
-            <div class="section-head"><h2>${esc(section.title)}</h2><span class="hint">${esc(section.hint)}</span>
+            <div class="section-head"><h2>${esc(section.title)}</h2>
               ${Array.isArray(data) && data.length ? `<button class="play-all" data-play-section="${esc(section.title)}">▶ Play all</button>` : ''}
             </div>
             ${body}
@@ -559,16 +552,16 @@ export function startApp(root) {
   function renderSearch() {
     let body;
     if (!state.searchQuery.trim()) {
-      body = emptyState('⌕', 'Search Beatnova',
-        'Songs, artists, albums — plus your own local files. Full songs via YouTube Music where available; previews are badged.');
+      body = emptyState('⌕', 'Search',
+        'Songs, artists, albums, and your local files.');
     } else if (state.searchState === 'loading') {
-      body = '<div class="loading-note">Searching the nova…</div>';
+      body = `<div class="skeleton-list" aria-label="Searching">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`;
     } else if (state.searchState === 'error') {
-      body = emptyState('💥', 'That search went supernova',
+      body = emptyState('⌕', 'Search failed',
         'The catalog provider did not answer. Check your connection and try again.', 'Try again', 'retry-search');
     } else if (!state.searchResults.length) {
-      body = emptyState('🌌', `Nothing found for “${state.searchQuery}”`,
-        'Try another spelling, or drop the file in yourself for full playback.', 'Add your files', 'add-files');
+      body = emptyState('⌕', `No results for “${state.searchQuery}”`,
+        'Try another spelling, or add the file yourself.', 'Add files', 'add-files');
     } else {
       body = `<div class="track-list" data-search-list>
         ${state.searchResults.map((t, i) => trackRow(t, i, state.searchResults)).join('')}
@@ -577,8 +570,8 @@ export function startApp(root) {
     viewEl.innerHTML = `
       <h1 class="page-title">Search</h1>
       <p class="page-sub">${state.searchQuery
-        ? `Results for <b>“${esc(state.searchQuery)}”</b> — <span class="badge badge-ytm">YouTube Music · full</span> plays in full, <span class="badge badge-preview">30s preview</span> is a preview.${state.searchErrors?.length ? `<br />${esc(state.searchErrors[0].message)}` : ''}`
-        : 'Type above to search. Your local files are searched too.'}</p>
+        ? `Results for <b>“${esc(state.searchQuery)}”</b>.${state.searchErrors?.length ? `<br />${esc(state.searchErrors[0].message)}` : ''}`
+        : ''}</p>
       ${body}`;
     const list = $('[data-search-list]', viewEl);
     if (list) bindTrackList(list, state.searchResults);
@@ -589,12 +582,12 @@ export function startApp(root) {
     const tracks = store.likedTracks();
     viewEl.innerHTML = `
       <div class="playlist-hero">
-        <div class="hero-art">♥</div>
+        <div class="hero-art liked-art">♥</div>
         <div>
           <h1>Liked Songs</h1>
           <div class="hero-sub">${tracks.length} song${tracks.length === 1 ? '' : 's'} · saved on this device</div>
           ${tracks.length ? `<div class="hero-actions">
-            <button class="btn btn-gradient" data-play-liked>▶ Play</button>
+            <button class="btn btn-primary" data-play-liked>▶ Play</button>
             <button class="btn" data-shuffle-liked>⤨ Shuffle play</button>
           </div>` : ''}
         </div>
@@ -602,7 +595,7 @@ export function startApp(root) {
       ${tracks.length
         ? `<div class="track-list" data-liked-list>${tracks.map((t, i) => trackRow(t, i, tracks)).join('')}</div>`
         : emptyState('♥', 'No liked songs yet',
-            'Tap the heart on any track and it lives here — your library, owned by you, no account needed.',
+            'Songs you like are saved here, on this device.',
             'Find music', 'go-search')}`;
     const list = $('[data-liked-list]', viewEl);
     if (list) bindTrackList(list, tracks);
@@ -626,7 +619,7 @@ export function startApp(root) {
           <h1>${esc(playlist.name)}</h1>
           <div class="hero-sub">${tracks.length} song${tracks.length === 1 ? '' : 's'} · saved on this device</div>
           <div class="hero-actions">
-            ${tracks.length ? '<button class="btn btn-gradient" data-play-playlist>▶ Play</button>' : ''}
+            ${tracks.length ? '<button class="btn btn-primary" data-play-playlist>▶ Play</button>' : ''}
             <button class="btn" data-rename-playlist>✎ Rename</button>
             <button class="btn" data-delete-playlist>✕ Delete</button>
           </div>
@@ -635,7 +628,7 @@ export function startApp(root) {
       ${tracks.length
         ? `<div class="track-list" data-playlist-list>${tracks.map((t, i) => trackRow(t, i, tracks, { playlistId: playlist.id })).join('')}</div>`
         : emptyState('♫', 'This playlist is empty',
-            'Search for a song, hit ⋯, and add it here. Or drop your own files in Local Files.',
+            'Search for a song, open its ⋯ menu, and add it here.',
             'Search music', 'go-search')}`;
     const list = $('[data-playlist-list]', viewEl);
     if (list) bindTrackList(list, tracks, { playlistId: playlist.id });
@@ -660,13 +653,11 @@ export function startApp(root) {
     const tracks = localProvider.tracks;
     viewEl.innerHTML = `
       <h1 class="page-title">Local Files</h1>
-      <p class="page-sub">Your music, full playback, nothing uploaded. Files live in this
-      session — after a reload, drop them in again and Beatnova remembers your likes and playlists.</p>
+      <p class="page-sub">Files play in full and stay on this device. After a reload, add them again — likes and playlists are kept.</p>
       <div class="dropzone" id="dropzone">
-        <div class="big">🎵</div>
         <h3>Drop audio files here</h3>
-        <p>MP3, M4A, FLAC, OGG, WAV and friends. Name files “Artist - Title” and Beatnova reads it.</p>
-        <button class="btn btn-gradient" data-add-files>Choose files</button>
+        <p>MP3, M4A, FLAC, OGG, WAV. Files named “Artist - Title” are read automatically.</p>
+        <button class="btn btn-primary" data-add-files>Choose files</button>
       </div>
       ${tracks.length ? `
         <section class="section">
@@ -675,7 +666,7 @@ export function startApp(root) {
           <div class="track-list" data-local-list>${tracks.map((t, i) => trackRow(t, i, tracks)).join('')}</div>
         </section>`
         : emptyState('▤', 'No local files yet',
-            'This is where Beatnova is already a full player: your own collection, no previews, no limits.')}`;
+            'Add files above to play your own collection in full.')}`;
     const zone = $('#dropzone', viewEl);
     zone.querySelector('[data-add-files]').onclick = () => $('#file-input', root).click();
     zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragging'); });
@@ -741,7 +732,7 @@ export function startApp(root) {
           <button class="icon-btn ${liked ? 'liked' : ''}" id="np-like" title="${liked ? 'Remove from Liked' : 'Add to Liked'}">${liked ? '♥' : '♡'}</button>`
         : `
           <div class="thumb-placeholder">B</div>
-          <div class="np-empty"><b style="color:var(--text)">Nothing playing</b><br />Pick a song and explode.</div>`}
+          <div class="np-empty"><b>Nothing playing</b><br />Pick a song.</div>`}
       </div>
       <div class="controls">
         <div class="control-buttons">
@@ -785,7 +776,7 @@ export function startApp(root) {
     };
     $('#np-like', playerEl)?.addEventListener('click', () => {
       if (!track) return;
-      toast(store.toggleLike(track) ? 'Added to Liked ♥' : 'Removed from Liked');
+      toast(store.toggleLike(track) ? 'Added to Liked' : 'Removed from Liked');
       renderAll();
     });
     const seek = $('#seek', playerEl);
@@ -811,9 +802,9 @@ export function startApp(root) {
     const upcoming = queue.upcoming();
     drawerEl.innerHTML = `
       <div class="queue-head">
-        <h3>Queue ${upcoming.length ? `<span style="color:var(--text-muted);font-size:14px">· ${upcoming.length}</span>` : ''}</h3>
-        <div>
-          ${upcoming.length ? '<button class="btn" id="queue-clear" style="padding:7px 14px;font-size:13px">Clear</button>' : ''}
+        <h3>Queue ${upcoming.length ? `<span class="queue-count">· ${upcoming.length}</span>` : ''}</h3>
+        <div class="queue-head-actions">
+          ${upcoming.length ? '<button class="btn queue-clear" id="queue-clear">Clear</button>' : ''}
           <button class="icon-btn" id="queue-close" title="Close queue">✕</button>
         </div>
       </div>
@@ -821,13 +812,13 @@ export function startApp(root) {
         ${upcoming.length ? upcoming.map(({ track, pos, isCurrent }) => `
           <div class="queue-item ${isCurrent ? 'current' : ''}" data-pos="${pos}">
             ${artHtml(track)}
-            <div style="min-width:0">
+            <div class="q-meta">
               <div class="q-title">${esc(track.title)} ${isCurrent && state.isPlaying ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</div>
               <div class="q-artist">${esc(track.artist)}${track.isPreview ? ' · 30s preview' : ''}</div>
             </div>
             <div class="queue-actions">
-              <button data-q-up title="Move up" ${pos === 0 ? 'disabled style="opacity:.3"' : ''}>↑</button>
-              <button data-q-down title="Move down" ${pos === upcoming.length - 1 ? 'disabled style="opacity:.3"' : ''}>↓</button>
+              <button data-q-up title="Move up" ${pos === 0 ? 'disabled' : ''}>↑</button>
+              <button data-q-down title="Move down" ${pos === upcoming.length - 1 ? 'disabled' : ''}>↓</button>
             </div>
             <div class="queue-actions"><button data-q-remove title="Remove from queue">✕</button></div>
           </div>`).join('')
@@ -915,7 +906,7 @@ export function startApp(root) {
     if (!files.length) return;
     const added = localProvider.addFiles(files);
     if (added.length) {
-      toast(`Added ${added.length} file${added.length === 1 ? '' : 's'} 🎵 Full playback, all yours.`);
+      toast(`Added ${added.length} file${added.length === 1 ? '' : 's'}.`);
       go('local');
     } else {
       toast('No audio files in there — try MP3, FLAC, M4A…');
