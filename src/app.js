@@ -5,6 +5,7 @@
 import { Queue } from './player/queue.js';
 import { createPlayer } from './player/controller.js';
 import { Store } from './store.js';
+import { EventLog, eventsKey } from './events.js';
 import { Profiles, libraryKey } from './profiles.js';
 import { AUTH_CONFIG, isProviderConfigured } from './config/auth.js';
 import { AUTH_PROVIDERS, buildAuthUrl, parseAuthCallback, fetchProfile, makeState } from './auth.js';
@@ -42,12 +43,14 @@ export function startApp(root) {
 
   const ctx = {
     store: new Store(storage, 'beatnova.signed-out'),
+    events: new EventLog(storage, eventsKey('signed-out')),
     settings: loadSettings(storage),
     profiles: new Profiles(storage),
     catalog: createCatalog(),
     authProviders: AUTH_PROVIDERS.filter((p) => isProviderConfigured(AUTH_CONFIG, p)),
+    isDesktop: '__TAURI_INTERNALS__' in window,
     route: { name: 'home', id: '' },
-    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '' },
+    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '', authDesktop: null, authUrl: '' },
     motionOk: () => ctx.settings.motion && !stillQuery.matches,
   };
   const applyLook = () => {
@@ -73,6 +76,7 @@ export function startApp(root) {
       queue: () => paintPanel(),
       volume: () => paintVolume(),
       recent: () => { if (ctx.route.name === 'history') ctx.render(); },
+      event: (type, track, data) => ctx.events.record(type, { track, ...data }),
     },
   });
   const { player } = ctx;
@@ -154,6 +158,9 @@ export function startApp(root) {
     forwardMove = false;
     shownHash = hash;
     ctx.route = parseRoute(hash);
+    if (opened && ctx.route.name === 'artist' && ctx.route.id) {
+      ctx.events.record('artist_view', { artistId: ctx.route.id });
+    }
     ctx.state.table = freshTable();
     if (ctx.route.name !== 'search') ctx.state.searchFilter = 'all';
     closeMenu();
@@ -391,6 +398,10 @@ export function startApp(root) {
     ctx.render();
   };
   ctx.toggleTheme = () => ctx.updateSettings({ theme: toggledTheme(ctx.settings, lightQuery.matches) });
+  ctx.recordSearch = (query) => {
+    ctx.store.addSearch(query);
+    if (String(query ?? '').trim()) ctx.events.record('search', { query });
+  };
   ctx.profileChanged = () => { $('#profile-btn', root).innerHTML = profileButton(ctx.profiles.active); ctx.render(); };
 
   ctx.showAuth = ({ create = false, error = '' } = {}) => {
@@ -409,6 +420,7 @@ export function startApp(root) {
   ctx.enter = ({ shelves = [] } = {}) => {
     const profile = ctx.profiles.active;
     ctx.store = new Store(storage, libraryKey(profile.id));
+    ctx.events = new EventLog(storage, eventsKey(profile.id));
     if (shelves.length) ctx.store.setShelves(shelves);
     Object.assign(ctx.state, { panel: null, libFilter: null, lyrics: null, authError: '' });
     root.innerHTML = `${shell()}<dialog class="stage" id="stage" aria-label="Full screen player"></dialog>`;
@@ -426,12 +438,37 @@ export function startApp(root) {
   };
 
   // ---------------- sign-in with Google / Discord ----------------
-  ctx.startOAuth = (provider) => {
+  ctx.startOAuth = async (provider) => {
     const state = makeState();
     sessionStorage.setItem('beatnova.oauth', JSON.stringify({ provider, state }));
-    window.location.href = buildAuthUrl(provider, {
-      clientId: AUTH_CONFIG[provider].clientId, redirectUri: `${window.location.origin}/`, state,
+    if (!ctx.isDesktop) {
+      window.location.href = buildAuthUrl(provider, {
+        clientId: AUTH_CONFIG[provider].clientId, redirectUri: `${window.location.origin}/`, state,
+      });
+      return;
+    }
+    // Desktop: the provider cannot redirect back into the app window, so
+    // sign-in opens in the system browser and the redirect link (which
+    // carries the token) is pasted back here. The redirect URI is the
+    // same loopback address registered for web dev; nothing needs to be
+    // listening on it, the browser just shows it in the address bar.
+    const url = buildAuthUrl(provider, {
+      clientId: AUTH_CONFIG[provider].clientId, redirectUri: 'http://127.0.0.1:5173/', state,
     });
+    Object.assign(ctx.state, { authDesktop: provider, authUrl: url, authError: '' });
+    ctx.showAuth({ create: true });
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener');
+      await openUrl(url);
+    } catch { /* the sign-in link is on screen to copy by hand */ }
+  };
+  ctx.finishOAuthPaste = (text) => {
+    const callback = parseAuthCallback(String(text ?? '').trim());
+    if (!callback.accessToken && !callback.error) {
+      ctx.showAuth({ create: true, error: 'That does not look like the sign-in link. Copy the whole address from your browser after signing in.' });
+      return;
+    }
+    finishOAuth(callback);
   };
   async function finishOAuth({ accessToken, state, error }) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -462,7 +499,7 @@ export function startApp(root) {
       forwardMove = true;
       ctx.closeStage();
       // Opening something from the results is what makes a search worth keeping.
-      if (ctx.route.name === 'search' && ctx.route.id && e.target.closest('#view')) ctx.store.addSearch(ctx.route.id);
+      if (ctx.route.name === 'search' && ctx.route.id && e.target.closest('#view')) ctx.recordSearch(ctx.route.id);
     }
     // On touch, tapping anywhere on a row plays it.
     const row = e.target.closest('.row');
@@ -588,7 +625,7 @@ export function startApp(root) {
       return;
     }
     if (e.target.matches?.('input, textarea, select, [contenteditable]')) {
-      if (e.key === 'Enter' && e.target.id === 'search') ctx.store.addSearch(e.target.value);
+      if (e.key === 'Enter' && e.target.id === 'search') ctx.recordSearch(e.target.value);
       return;
     }
     if (e.key === ' ') {

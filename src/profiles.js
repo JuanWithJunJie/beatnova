@@ -6,6 +6,7 @@
 // Pure/testable; storage is injected.
 
 import { LIBRARY_KEY } from './store.js';
+import { eventsKey } from './events.js';
 import { loadSession, clearSession } from './auth.js';
 
 export const PROFILES_KEY = 'beatnova.profiles.v1';
@@ -125,6 +126,7 @@ export class Profiles {
     if (this.activeId === id) this.activeId = null;
     try {
       this.storage.removeItem(libraryKey(id));
+      this.storage.removeItem(eventsKey(id));
       // Otherwise the next first profile would inherit the old copy.
       if (!this.list.length) this.storage.removeItem(LIBRARY_KEY);
     } catch { /* already gone */ }

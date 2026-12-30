@@ -54,10 +54,29 @@ restart `npm run dev`.
 
 ### Desktop (Tauri)
 
-OAuth redirects need an http(s) URL the provider can send the browser
-back to. In the desktop app, sign in from the web build first, or use a
-local profile; a native deep-link flow is future work. Local profiles,
-playlists, likes, and settings all work fully offline in desktop.
+Device profiles work fully in the desktop app, offline, with no setup.
+
+Google/Discord sign-in also works on desktop, with one extra step,
+because the provider cannot redirect back into the app window:
+
+1. Click **Continue with Google/Discord**. Sign-in opens in your
+   system browser (if it does not, Beatnova shows the link to copy).
+2. Approve as usual. The browser lands on `http://127.0.0.1:5173/`
+   with the token in the address — the page itself may not load,
+   that is fine, nothing needs to be listening there.
+3. Copy the **whole address** from the browser's address bar, paste
+   it into Beatnova's "Sign-in link" field, and click
+   **Finish sign-in**. The state check still applies, and the token
+   is used once to load your profile, then discarded.
+
+For this the redirect URI `http://127.0.0.1:5173/` must be registered
+in your Google/Discord app, exactly as in the setup above. The
+client IDs reach the desktop build the same way as web: a local
+`.env` for your own build, or the `VITE_GOOGLE_CLIENT_ID` /
+`VITE_DISCORD_CLIENT_ID` repository variables for the GitHub Actions
+build (Settings > Secrets and variables > Actions > Variables).
+Without IDs, no sign-in buttons are shown — never a button that
+cannot sign you in.
 
 ## Privacy notes
 

@@ -65,11 +65,13 @@ const sections = {
       <div class="chips">${GENRES.map((g) => `
         <button class="chip big" data-act="toggle-shelf" data-value="${g.id}" aria-pressed="${on.includes(g.id)}">${on.includes(g.id) ? icon('check', 16) : icon('plus', 16)}${esc(g.title)}</button>`).join('')}</div>`;
   }],
-  data: ['Your data', ({ store }) => `
+  data: ['Your data', ({ store, events }) => `
+    <p class="set-intro">Everything here stays on this device. There is no Beatnova server, no account sync and no tracking: your library and listening data are yours, and home recommendations are worked out from them locally.</p>
     ${row('Back up your library', `${plural(store.liked.size, 'liked song')}, ${plural(store.playlists.length, 'playlist')}, ${plural(store.savedAlbums.size, 'album')} and ${plural(store.followedArtists.size, 'artist')}, as one file.`, '<button class="btn" data-act="export">Download backup</button>')}
     ${row('Restore a backup', 'Adds what is in the file. Nothing you have now is removed.', '<button class="btn" data-act="import">Choose file</button>')}
-    ${row('Listening history', `${plural(store.recents.length, 'song')} remembered on this device.`, `<button class="btn" data-act="clear-history" ${store.recents.length ? '' : 'disabled'}>Clear history</button>`)}
-    ${row('Empty your library', 'Removes every like, playlist, album, artist and history entry from this profile.', '<button class="btn btn-danger" data-act="clear-library">Empty library</button>')}`],
+    ${row('Listening data', `${plural(events?.count ?? 0, 'event')} (plays, skips, likes, searches) recorded for this profile, used only for home recommendations on this device.`, `<button class="btn" data-act="export-events" ${events?.count ? '' : 'disabled'}>Download listening data</button>`)}
+    ${row('Listening history', `${plural(store.recents.length, 'song')} remembered on this device. Clearing also removes the listening data above.`, `<button class="btn" data-act="clear-history" ${store.recents.length || events?.count ? '' : 'disabled'}>Clear history</button>`)}
+    ${row('Empty your library', 'Removes every like, playlist, album, artist, history entry and listening event from this profile.', '<button class="btn btn-danger" data-act="clear-library">Empty library</button>')}`],
   shortcuts: ['Shortcuts', () => `<dl class="keys">${SHORTCUTS.map(([key, what]) => `<div><dt>${what}</dt><dd><kbd>${esc(key)}</kbd></dd></div>`).join('')}</dl>`],
   about: ['About', () => `
     ${row(`Beatnova ${VERSION}`, 'Free and open source, under the MIT license. No ads and no tracking.', '__TAURI_INTERNALS__' in window

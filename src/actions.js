@@ -52,6 +52,7 @@ export function createActions(ctx) {
 
   function like(track) {
     const on = ctx.store.toggleLike(track);
+    ctx.events?.record(on ? 'like' : 'unlike', { track });
     toast(on ? 'Added to Liked songs' : 'Removed from Liked songs', on ? null : {
       label: 'Undo', run: () => { ctx.store.toggleLike(track); ctx.libraryChanged(); },
     });
@@ -68,7 +69,11 @@ export function createActions(ctx) {
       ],
       onConfirm: ({ name, description }) => {
         const playlist = ctx.store.createPlaylist(name, description);
-        if (track) { ctx.store.addToPlaylist(playlist.id, track); toast(`Added to ${playlist.name}`); }
+        if (track) {
+          ctx.store.addToPlaylist(playlist.id, track);
+          ctx.events?.record('playlist_add', { track, playlistId: playlist.id, playlistName: playlist.name });
+          toast(`Added to ${playlist.name}`);
+        }
         ctx.libraryChanged();
         if (!track) ctx.go(link.playlist(playlist.id));
       },
@@ -87,7 +92,9 @@ export function createActions(ctx) {
           { label: 'New playlist', icon: 'plus', run: () => newPlaylist(track) },
           ...[...store.playlists].reverse().map((p) => ({
             label: p.name, icon: 'music', run: () => {
-              toast(store.addToPlaylist(p.id, track) ? `Added to ${p.name}` : `Already in ${p.name}`);
+              const added = store.addToPlaylist(p.id, track);
+              if (added) ctx.events?.record('playlist_add', { track, playlistId: p.id, playlistName: p.name });
+              toast(added ? `Added to ${p.name}` : `Already in ${p.name}`);
               ctx.libraryChanged();
             },
           })),
@@ -230,8 +237,8 @@ export function createActions(ctx) {
       label, icon: ctx.state.table.sort === value ? 'check' : 'sort', checked: ctx.state.table.sort === value,
       run: () => { ctx.state.table.sort = value; ctx.render(); },
     }))),
-    'clear-history': () => confirmThen('Clear your listening history?', 'Your likes and playlists stay as they are.', 'Clear history', () => {
-      ctx.store.clearRecents(); ctx.libraryChanged(); ctx.render(); toast('History cleared');
+    'clear-history': () => confirmThen('Clear your listening history?', 'Recently played and the listening data behind home recommendations are removed from this device. Your likes and playlists stay as they are.', 'Clear history', () => {
+      ctx.store.clearRecents(); ctx.events?.clear(); ctx.libraryChanged(); ctx.render(); toast('History cleared');
     }),
 
     // ---- settings ----
@@ -260,6 +267,13 @@ export function createActions(ctx) {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       toast('Backup downloaded');
     },
+    'export-events': () => {
+      const url = URL.createObjectURL(new Blob([ctx.events.exportJSON()], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'beatnova-listening-data.json' });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Listening data downloaded');
+    },
     import: () => {
       const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
       input.onchange = async () => {
@@ -272,8 +286,8 @@ export function createActions(ctx) {
       };
       input.click();
     },
-    'clear-library': () => confirmThen('Empty your library?', 'Every like, playlist, saved album, followed artist and history entry in this profile is removed. This cannot be undone.', 'Empty library', () => {
-      ctx.store.clearLibrary(); ctx.libraryChanged(); ctx.render(); toast('Library emptied');
+    'clear-library': () => confirmThen('Empty your library?', 'Every like, playlist, saved album, followed artist, history entry and listening event in this profile is removed. This cannot be undone.', 'Empty library', () => {
+      ctx.store.clearLibrary(); ctx.events?.clear(); ctx.libraryChanged(); ctx.render(); toast('Library emptied');
     }),
 
     // ---- profiles ----
@@ -314,6 +328,7 @@ export function createSubmits(ctx) {
       ctx.profiles.add({ name, color: data.get('shade') });
       ctx.enter({ shelves: data.getAll('genre') });
     },
+    'oauth-paste': (form) => ctx.finishOAuthPaste(form.elements.link.value),
     'save-profile': (form) => {
       const name = form.elements.name.value.trim();
       if (!name) { toast('A profile needs a name.'); form.elements.name.focus(); return; }
