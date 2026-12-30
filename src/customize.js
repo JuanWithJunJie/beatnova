@@ -1,67 +1,66 @@
-// User customization settings: accent color, glass opacity, density,
-// sidebar collapse, and theme. Pure/testable; storage is injected.
+// Device settings: look and playback. Pure/testable; storage is injected.
 //
-// CSS contract for the stylesheet (applySettings sets these on the
-// root element, normally <html>):
-//
-//   --accent         accent color (buttons, active states, progress)
-//   --accent-text    accent variant legible as small text on the theme bg
-//   --glass-opacity  number 0.4–0.95; derive glass surfaces from it, e.g.
-//                      --glass: color-mix(in srgb,
-//                                 var(--glass-solid) calc(var(--glass-opacity) * 100%),
-//                                 transparent);
-//   html[data-theme="light"]      light theme overrides (default: "dark")
-//   html[data-density="compact"]  tighter rows/padding (default: "comfortable")
-//   html[data-sidebar="collapsed"] icon-only sidebar (default: "expanded")
-//
-// applySettings deliberately does NOT set --glass itself: an inline
-// --glass would override the light theme's stylesheet value.
+// CSS contract (applySettings sets these on the root element):
+//   --accent, --accent-2   fill color and its gradient partner
+//   --accent-text          accent legible as text on the current theme
+//   html[data-theme]       "dark" | "light" (already resolved from "system")
+//   html[data-density]     "comfortable" | "compact"
+//   html[data-sidebar]     "expanded" | "collapsed"
+//   html[data-glow]        "on" | "off"  cover colors behind the app
+//   html[data-motion]      "on" | "off"
 
 export const SETTINGS_KEY = 'beatnova.settings.v1';
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  accent: 'red',
-  glass: 0.72,
+  accent: 'nova',
+  theme: 'dark',
   density: 'comfortable',
   sidebarCollapsed: false,
-  theme: 'dark',
+  glow: true,
+  motion: true,
+  autoplay: true,
+  fade: 0,
+  speed: 1,
+  country: 'us',
 });
 
-// accent: fills/active states. accentText: same hue, lightened enough
-// to read as small text on a dark background.
-export const ACCENTS = Object.freeze({
-  red: Object.freeze({ accent: '#fa2d48', accentText: '#ff6482' }),
-  green: Object.freeze({ accent: '#19b85c', accentText: '#4ade80' }),
-  blue: Object.freeze({ accent: '#2f7bff', accentText: '#7ab3ff' }),
-  orange: Object.freeze({ accent: '#ff7a1a', accentText: '#ffa25e' }),
-  pink: Object.freeze({ accent: '#e84393', accentText: '#ff7eb6' }),
-});
+const accent = (name, fill, fill2, dark, light) => [name, Object.freeze({ accent: fill, accent2: fill2, dark, light })];
+export const ACCENTS = Object.freeze(Object.fromEntries([
+  accent('nova', '#ff2e88', '#ff7a1a', '#ff6ba9', '#c4105c'),
+  accent('red', '#fa2d48', '#ff6b4a', '#ff7088', '#c8102e'),
+  accent('orange', '#ff7a1a', '#ffb020', '#ffa25e', '#a84300'),
+  accent('green', '#1ec96b', '#8edb3a', '#4ade80', '#0b7038'),
+  accent('blue', '#3d8bff', '#38c6f4', '#7ab3ff', '#1257c4'),
+  accent('pink', '#ef5da8', '#c77dff', '#ff8fc4', '#b01e6e'),
+]));
 
-export const GLASS_MIN = 0.4;
-export const GLASS_MAX = 0.95;
+export const FADE_STEPS = Object.freeze([0, 2, 4, 8]);
+export const SPEED_STEPS = Object.freeze([0.75, 1, 1.25, 1.5]);
 
-// Merge untrusted input over the defaults, dropping/clamping anything
-// invalid. Always returns a complete, safe settings object.
+const oneOf = (value, options, fallback) => (options.includes(value) ? value : fallback);
+
+// Merge untrusted input over the defaults, dropping anything invalid.
+// Always returns a complete, safe settings object.
 export function normalizeSettings(input) {
   const src = input && typeof input === 'object' ? input : {};
-  const glass =
-    typeof src.glass === 'number' && Number.isFinite(src.glass)
-      ? Math.min(GLASS_MAX, Math.max(GLASS_MIN, src.glass))
-      : DEFAULT_SETTINGS.glass;
+  const d = DEFAULT_SETTINGS;
   return {
-    accent: Object.hasOwn(ACCENTS, src.accent) ? src.accent : DEFAULT_SETTINGS.accent,
-    glass,
-    density: src.density === 'compact' ? 'compact' : 'comfortable',
+    accent: Object.hasOwn(ACCENTS, src.accent) ? src.accent : d.accent,
+    theme: oneOf(src.theme, ['dark', 'light', 'system'], d.theme),
+    density: oneOf(src.density, ['comfortable', 'compact'], d.density),
     sidebarCollapsed: src.sidebarCollapsed === true,
-    theme: src.theme === 'light' ? 'light' : 'dark',
+    glow: src.glow !== false,
+    motion: src.motion !== false,
+    autoplay: src.autoplay !== false,
+    fade: oneOf(src.fade, FADE_STEPS, d.fade),
+    speed: oneOf(src.speed, SPEED_STEPS, d.speed),
+    country: /^[a-z]{2}$/.test(src.country) ? src.country : d.country,
   };
 }
 
 export function loadSettings(storage) {
   try {
-    const raw = storage?.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return normalizeSettings(JSON.parse(raw));
+    return normalizeSettings(JSON.parse(storage?.getItem(SETTINGS_KEY) ?? 'null'));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -79,26 +78,25 @@ export function saveSettings(storage, settings) {
   return normalized;
 }
 
-// Applies settings to a root element (document.documentElement in the
-// app, a fake in tests) per the CSS contract above. Returns the
-// normalized settings that were applied.
-export function applySettings(settings, rootEl) {
+export function resolveTheme(theme, prefersLight = false) {
+  if (theme === 'system') return prefersLight ? 'light' : 'dark';
+  return theme;
+}
+
+export function applySettings(settings, rootEl, { prefersLight = false } = {}) {
   const normalized = normalizeSettings(settings);
   if (!rootEl) return normalized;
-  const { accent, accentText } = ACCENTS[normalized.accent];
-
-  const setData = (name, value) => {
-    if (rootEl.dataset) rootEl.dataset[name] = value;
-    else if (typeof rootEl.setAttribute === 'function') rootEl.setAttribute(`data-${name}`, value);
-  };
-  setData('theme', normalized.theme);
-  setData('density', normalized.density);
-  setData('sidebar', normalized.sidebarCollapsed ? 'collapsed' : 'expanded');
-
-  if (typeof rootEl.style?.setProperty === 'function') {
-    rootEl.style.setProperty('--accent', accent);
-    rootEl.style.setProperty('--accent-text', accentText);
-    rootEl.style.setProperty('--glass-opacity', String(normalized.glass));
-  }
+  const theme = resolveTheme(normalized.theme, prefersLight);
+  const color = ACCENTS[normalized.accent];
+  Object.assign(rootEl.dataset, {
+    theme,
+    density: normalized.density,
+    sidebar: normalized.sidebarCollapsed ? 'collapsed' : 'expanded',
+    glow: normalized.glow ? 'on' : 'off',
+    motion: normalized.motion ? 'on' : 'off',
+  });
+  rootEl.style.setProperty('--accent', color.accent);
+  rootEl.style.setProperty('--accent-2', color.accent2);
+  rootEl.style.setProperty('--accent-text', color[theme]);
   return normalized;
 }

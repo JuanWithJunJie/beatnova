@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 // (YouTube Music) sends no CORS headers, so the dev server forwards
 // those requests server-side with fetch. Deployed web builds have no
 // proxy — the YouTube Music provider reports unavailable there and
-// Beatnova falls back to previews + local files. Desktop uses Tauri's
+// Beatnova falls back to previews. Desktop uses Tauri's
 // HTTP plugin instead.
 //
 // Routes are by HOST (see routeDevProxyUrl in

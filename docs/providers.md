@@ -32,7 +32,7 @@ Register it in `src/providers/index.js`:
 
 ```js
 import { myProvider } from './myprovider.js';
-export const providers = [itunesProvider, localProvider, myProvider];
+export const providers = [youtubeMusicProvider, itunesProvider, myProvider];
 ```
 
 That's it. Search, queue, playlists, liked songs, and the player all work
@@ -73,11 +73,9 @@ Rules that keep the app honest and robust:
 | Provider | File | Plays | Notes |
 |---|---|---|---|
 | YouTube Music | `src/providers/youtube-music.js` | Full songs (anonymous) | Innertube via `youtubei.js`; see CORS matrix + ToS note below |
-| iTunes Previews | `src/providers/itunes.js` | Official 30s previews | No key; endpoint sends `Access-Control-Allow-Origin: *`, so no proxy needed; fallback when YTM fails |
-| Local Files | `src/providers/local.js` | User's own files, full | Drag & drop; object URLs; never uploaded |
+| iTunes Previews | `src/providers/itunes.js` | Official 30s previews | Also charts, artist and album pages. No key; endpoint sends `Access-Control-Allow-Origin: *`, so no proxy needed; fallback when YTM fails |
 
-Search merges all providers: local files first, then full songs, then
-previews — and a preview is dropped when the same song exists in full.
+Search merges all providers: full songs first, then previews — and a preview is dropped when the same song exists in full.
 One provider failing never sinks search; its error is shown honestly.
 
 ### YouTube Music provider + CORS matrix
@@ -89,7 +87,7 @@ decides how (or whether) this provider works:
 |---|---|---|
 | Tauri desktop | `@tauri-apps/plugin-http` fetch from Rust (scoped to YouTube hosts in `src-tauri/capabilities/default.json`) | ✅ intended path |
 | Web dev (`npm run dev`) | Vite dev proxy routes by host: `www.youtube.com` → `/yt-player`, `music.youtube.com` → `/ytm-proxy` (see `vite.config.js`) | ✅ for development |
-| Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; previews + local files |
+| Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; 30-second previews |
 | Node (`npm run test:live`) | Direct fetch | ✅ if the IP isn't bot-blocked |
 
 Stream resolution follows the Metrolist/InnerTubeX behavior model
@@ -126,7 +124,7 @@ on some VPNs. YouTube may demand a PO token or login at any time, and
 YouTube Music is region-restricted. The provider is anonymous-only (no
 login/cookie handling), caches searches (5 min) and stream URLs
 (30 min, refetched once on playback error), times out hung requests,
-and can be disabled with the sidebar toggle.
+and can be turned off in Settings → Playback.
 
 > **ToS note:** accessing YouTube Music via Innertube may violate
 > YouTube's Terms of Service. Beatnova is not affiliated with, funded,
@@ -136,6 +134,5 @@ and can be disabled with the sidebar toggle.
 - **SoundCloud** — public API / widget streams.
 - **Jamendo / Free Music Archive** — fully legal full-song catalogs.
 - **Subsonic / Jellyfin** — stream from your own home server.
-- **Local library scanner** (desktop) — watch a folder, read ID3 tags.
 
 Open an issue before starting a big provider so work doesn't collide.

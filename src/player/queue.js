@@ -77,6 +77,21 @@ export class Queue {
     return true;
   }
 
+  /** Merge new facts into the current track without changing the order. */
+  patchCurrent(patch) {
+    if (!this.current) return null;
+    const itemIndex = this.order[this.index];
+    this.items[itemIndex] = { ...this.items[itemIndex], ...patch };
+    return this.current;
+  }
+
+  /** Drop everything after the current track. */
+  clearUpcoming() {
+    const { current } = this;
+    this.clear();
+    if (current) this.set([current], 0);
+  }
+
   clear() {
     this.items = [];
     this.order = [];

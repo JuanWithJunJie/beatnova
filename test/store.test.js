@@ -43,24 +43,11 @@ test('playlists: create, add (dedup), rename, remove, delete', () => {
 
 test('recents are newest-first, deduped and capped', () => {
   const store = new Store(memoryStorage());
-  for (let i = 0; i < 40; i++) store.addRecent(song(`itunes:${i}`));
+  for (let i = 0; i < 60; i++) store.addRecent(song(`itunes:${i}`));
   store.addRecent(song('itunes:5'));
-  assert.equal(store.recents.length, 30);
+  assert.equal(store.recents.length, 50);
   assert.equal(store.recents[0].id, 'itunes:5');
   assert.equal(store.recents.filter((t) => t.id === 'itunes:5').length, 1);
-});
-
-test('local tracks restore flagged needsReAdd without blob URLs', () => {
-  const storage = memoryStorage();
-  const store = new Store(storage);
-  store.toggleLike({
-    id: 'local:a.mp3:123:1', provider: 'local', title: 'A', artist: 'Me',
-    streamUrl: 'blob:http://localhost/xyz', isPreview: false,
-  });
-  const reloaded = new Store(storage);
-  const restored = reloaded.likedTracks()[0];
-  assert.equal(restored.needsReAdd, true);
-  assert.equal(restored.streamUrl, null);
 });
 
 test('corrupt storage does not brick the store', () => {
@@ -181,4 +168,56 @@ test('playlistArtwork: first available track artwork or null', () => {
     playlistArtwork({ tracks: [{ artwork: null }, { artwork: 'b.jpg' }] }),
     'b.jpg',
   );
+});
+
+test('local files saved by old versions are dropped, not left as dead rows', () => {
+  const storage = memoryStorage();
+  const local = { id: 'local:a.mp3:1:1', provider: 'local', title: 'A', artist: 'Me' };
+  storage.setItem('beatnova.v1', JSON.stringify({ liked: [local, song('itunes:1')], recents: [local], playlists: [{ id: 'p', name: 'Mix', tracks: [local, song('itunes:2')] }] }));
+  const store = new Store(storage);
+  assert.deepEqual(store.likedTracks().map((t) => t.id), ['itunes:1']);
+  assert.deepEqual(store.recents, []);
+  assert.deepEqual(store.getPlaylist('p').tracks.map((t) => t.id), ['itunes:2']);
+});
+
+test('saved albums, searches and shelves persist', () => {
+  const storage = memoryStorage();
+  const store = new Store(storage, 'lib');
+  assert.equal(store.toggleSaveAlbum({ id: 'al', title: 'LP', artist: 'X' }), true);
+  store.addSearch('Daft Punk'); store.addSearch('  '); store.addSearch('daft punk');
+  store.setShelves(['pop']);
+  const again = new Store(storage, 'lib');
+  assert.equal(again.savedAlbumList()[0].name, 'LP');
+  assert.deepEqual(again.searches, ['daft punk']);
+  assert.deepEqual(again.shelves, ['pop']);
+  assert.equal(again.toggleSaveAlbum({ id: 'al' }), false);
+  assert.equal(new Store(storage, 'other').savedAlbums.size, 0);
+});
+
+test('backup: round trip merges and never removes; other files are refused', () => {
+  const a = new Store(memoryStorage());
+  a.toggleLike(song('itunes:1'));
+  a.addToPlaylist(a.createPlaylist('Mix').id, song('itunes:2'));
+  const b = new Store(memoryStorage());
+  b.toggleLike(song('itunes:9'));
+  assert.deepEqual(b.importBackup(a.exportBackup()), { liked: 1, playlists: 1 });
+  assert.equal(b.liked.size, 2);
+  assert.equal(b.importBackup(a.exportBackup()).playlists, 0);
+  assert.throws(() => b.importBackup('{}'), /not a Beatnova backup/);
+  assert.throws(() => b.importBackup('nope'), /not a Beatnova backup/);
+  b.clearLibrary();
+  assert.equal(b.liked.size + b.playlists.length, 0);
+});
+
+test('undo: a deleted playlist and a removed song go back in place', () => {
+  const store = new Store(memoryStorage());
+  const [one] = ['One', 'Two'].map((n) => store.createPlaylist(n));
+  ['itunes:1', 'itunes:2', 'itunes:3'].forEach((id) => store.addToPlaylist(one.id, song(id)));
+  store.removeFromPlaylist(one.id, 'itunes:2');
+  store.addToPlaylist(one.id, song('itunes:2'), 1);
+  assert.deepEqual(one.tracks.map((t) => t.id), ['itunes:1', 'itunes:2', 'itunes:3']);
+  store.deletePlaylist(one.id);
+  assert.equal(store.restorePlaylist(one, 0), true);
+  assert.equal(store.playlists[0].name, 'One');
+  assert.equal(store.restorePlaylist(one), false);
 });

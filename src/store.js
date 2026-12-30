@@ -1,11 +1,12 @@
-// Library store: liked songs, playlists, followed artists, recently played.
-// Persists to a storage adapter (localStorage in the app, in-memory in tests).
-// Track objects are stored as plain metadata. Local-file tracks keep their
-// metadata but their blob URL cannot survive a reload — they are flagged
-// `needsReAdd` when restored so the UI can say so honestly.
+// Library store: liked songs, playlists, saved albums, followed artists,
+// listening history, recent searches and home shelves for ONE profile.
+// Persists to a storage adapter (localStorage in the app, in-memory in
+// tests). Track objects are stored as plain metadata.
 
-const KEY = 'beatnova.v1';
-const MAX_RECENTS = 30;
+export const LIBRARY_KEY = 'beatnova.v1';
+const MAX_RECENTS = 50;
+const MAX_SEARCHES = 8;
+const BACKUP_FORMAT = 'beatnova-library';
 
 export function memoryStorage() {
   const map = new Map();
@@ -37,67 +38,84 @@ export function playlistArtwork(playlist) {
   return tracks.find((t) => t?.artwork)?.artwork ?? null;
 }
 
+function sanitizeAlbum(album) {
+  if (!album?.id) return null;
+  return {
+    id: album.id,
+    name: String(album.name ?? album.title ?? '').trim() || 'Unknown album',
+    artist: String(album.artist ?? ''),
+    artwork: album.artwork ?? null,
+    year: album.year ?? null,
+  };
+}
+
+// Versions before 0.6 could store local files. Those entries can never
+// play again, so they are dropped on load instead of left as dead rows.
 function sanitizeTrack(track) {
-  if (!track || !track.id) return null;
-  const { streamUrl, ...rest } = track;
-  const clean = { ...rest };
-  if (track.provider !== 'local') clean.streamUrl = streamUrl ?? null;
-  return clean;
+  if (!track || !track.id || track.provider === 'local') return null;
+  return { ...track, streamUrl: track.streamUrl ?? null };
 }
 
 export class Store {
-  constructor(storage) {
+  constructor(storage, key = LIBRARY_KEY) {
     this.storage = storage;
-    this.liked = new Map(); // id -> track
-    this.playlists = []; // {id, name, description, createdAt, tracks: []}
-    this.followedArtists = new Map(); // id -> {id, name, artwork, subscribers}
-    this.recents = []; // tracks, newest first
+    this.key = key;
+    this.reset();
     this.volume = 0.8;
     this.load();
   }
 
+  reset() {
+    this.liked = new Map(); // id -> track
+    this.playlists = []; // {id, name, description, createdAt, tracks: []}
+    this.followedArtists = new Map(); // id -> {id, name, artwork, subscribers}
+    this.savedAlbums = new Map(); // id -> {id, name, artist, artwork, year}
+    this.recents = []; // tracks, newest first
+    this.searches = []; // query strings, newest first
+    this.shelves = null; // genre ids on Home, null = defaults
+  }
+
   load() {
     try {
-      const raw = this.storage.getItem(KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      for (const t of data.liked ?? []) {
-        const clean = sanitizeTrack(t);
-        if (clean) this.liked.set(clean.id, this.#restore(clean));
-      }
-      // Migrate playlists saved before description/createdAt existed.
-      this.playlists = (data.playlists ?? []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        description: typeof p.description === 'string' ? p.description : '',
-        createdAt: typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : Date.now(),
-        tracks: (p.tracks ?? []).map((t) => sanitizeTrack(t)).filter(Boolean).map((t) => this.#restore(t)),
-      }));
-      const followed = Array.isArray(data.followedArtists)
-        ? data.followedArtists
-        : Object.values(data.followedArtists ?? {});
-      for (const a of followed) {
-        const clean = sanitizeArtist(a);
-        if (clean) this.followedArtists.set(clean.id, clean);
-      }
-      this.recents = (data.recents ?? []).map((t) => sanitizeTrack(t)).filter(Boolean).map((t) => this.#restore(t));
-      if (typeof data.volume === 'number') this.volume = Math.min(1, Math.max(0, data.volume));
+      const raw = this.storage.getItem(this.key);
+      if (raw) this.#read(JSON.parse(raw));
     } catch {
       // Corrupt storage should never brick the app.
-      this.liked = new Map();
-      this.playlists = [];
-      this.followedArtists = new Map();
-      this.recents = [];
+      this.reset();
     }
   }
 
-  #restore(track) {
-    if (track.provider === 'local') return { ...track, streamUrl: null, needsReAdd: true };
-    return track;
+  #read(data) {
+    const list = (tracks) => (Array.isArray(tracks) ? tracks : []).map(sanitizeTrack).filter(Boolean);
+    for (const t of list(data.liked)) this.liked.set(t.id, t);
+    // Migrate playlists saved before description/createdAt existed.
+    this.playlists = (data.playlists ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: typeof p.description === 'string' ? p.description : '',
+      createdAt: typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : Date.now(),
+      tracks: list(p.tracks),
+    }));
+    const followed = Array.isArray(data.followedArtists)
+      ? data.followedArtists
+      : Object.values(data.followedArtists ?? {});
+    for (const a of followed) {
+      const clean = sanitizeArtist(a);
+      if (clean) this.followedArtists.set(clean.id, clean);
+    }
+    for (const a of Array.isArray(data.savedAlbums) ? data.savedAlbums : []) {
+      const clean = sanitizeAlbum(a);
+      if (clean) this.savedAlbums.set(clean.id, clean);
+    }
+    this.recents = list(data.recents).slice(0, MAX_RECENTS);
+    this.searches = (Array.isArray(data.searches) ? data.searches : [])
+      .filter((q) => typeof q === 'string' && q.trim()).slice(0, MAX_SEARCHES);
+    this.shelves = Array.isArray(data.shelves) ? data.shelves.filter((s) => typeof s === 'string') : null;
+    if (typeof data.volume === 'number') this.volume = Math.min(1, Math.max(0, data.volume));
   }
 
-  save() {
-    const data = {
+  snapshot() {
+    return {
       liked: [...this.liked.values()].map(sanitizeTrack).filter(Boolean),
       playlists: this.playlists.map((p) => ({
         id: p.id,
@@ -107,14 +125,57 @@ export class Store {
         tracks: p.tracks.map(sanitizeTrack).filter(Boolean),
       })),
       followedArtists: [...this.followedArtists.values()].map(sanitizeArtist).filter(Boolean),
+      savedAlbums: [...this.savedAlbums.values()],
       recents: this.recents.map(sanitizeTrack).filter(Boolean),
+      searches: this.searches,
+      shelves: this.shelves,
       volume: this.volume,
     };
+  }
+
+  save() {
     try {
-      this.storage.setItem(KEY, JSON.stringify(data));
+      this.storage.setItem(this.key, JSON.stringify(this.snapshot()));
     } catch {
       // Storage full/blocked: keep running in-memory.
     }
+  }
+
+  // ---- backup ----
+  exportBackup() {
+    return JSON.stringify({ format: BACKUP_FORMAT, version: 1, library: this.snapshot() }, null, 2);
+  }
+
+  /**
+   * Merge a backup into this library: nothing already here is removed.
+   * Throws with a readable message when the file is not a backup.
+   */
+  importBackup(text) {
+    let data;
+    try { data = JSON.parse(text); } catch { data = null; }
+    if (data?.format !== BACKUP_FORMAT || !data.library || typeof data.library !== 'object') {
+      throw new Error('That file is not a Beatnova backup.');
+    }
+    const incoming = new Store(memoryStorage());
+    incoming.#read(data.library);
+    for (const [id, t] of incoming.liked) if (!this.liked.has(id)) this.liked.set(id, t);
+    for (const [id, a] of incoming.followedArtists) this.followedArtists.set(id, a);
+    for (const [id, a] of incoming.savedAlbums) this.savedAlbums.set(id, a);
+    const have = new Set(this.playlists.map((p) => p.id));
+    const added = incoming.playlists.filter((p) => p.id && p.name && !have.has(p.id));
+    this.playlists.push(...added);
+    const seen = new Set(this.recents.map((t) => t.id));
+    this.recents = [...this.recents, ...incoming.recents.filter((t) => !seen.has(t.id))].slice(0, MAX_RECENTS);
+    this.save();
+    return { liked: incoming.liked.size, playlists: added.length };
+  }
+
+  /** Empty the library but keep volume and home shelves. */
+  clearLibrary() {
+    const { shelves } = this;
+    this.reset();
+    this.shelves = shelves;
+    this.save();
   }
 
   // ---- liked ----
@@ -176,6 +237,14 @@ export class Store {
     return this.updatePlaylist(id, { name });
   }
 
+  /** Put a deleted playlist back where it was (undo). */
+  restorePlaylist(playlist, index = this.playlists.length) {
+    if (!playlist?.id || this.getPlaylist(playlist.id)) return false;
+    this.playlists.splice(index, 0, playlist);
+    this.save();
+    return true;
+  }
+
   deletePlaylist(id) {
     const before = this.playlists.length;
     this.playlists = this.playlists.filter((p) => p.id !== id);
@@ -187,13 +256,13 @@ export class Store {
     return this.playlists.find((p) => p.id === id) ?? null;
   }
 
-  addToPlaylist(playlistId, track) {
+  addToPlaylist(playlistId, track, index = Infinity) {
     const playlist = this.getPlaylist(playlistId);
     if (!playlist) return false;
     if (playlist.tracks.some((t) => t.id === track.id)) return false;
     const clean = sanitizeTrack(track);
     if (!clean) return false;
-    playlist.tracks.push(clean);
+    playlist.tracks.splice(index, 0, clean);
     this.save();
     return true;
   }
@@ -231,7 +300,49 @@ export class Store {
     return [...this.followedArtists.values()];
   }
 
+  // ---- saved albums ----
+  isAlbumSaved(id) {
+    return this.savedAlbums.has(id);
+  }
+
+  toggleSaveAlbum(album) {
+    const clean = sanitizeAlbum(album);
+    if (!clean) return false;
+    const saved = !this.savedAlbums.delete(clean.id);
+    if (saved) this.savedAlbums.set(clean.id, clean);
+    this.save();
+    return saved;
+  }
+
+  savedAlbumList() {
+    return [...this.savedAlbums.values()].reverse();
+  }
+
+  // ---- recent searches ----
+  addSearch(query) {
+    const clean = String(query ?? '').trim();
+    if (!clean) return;
+    const others = this.searches.filter((q) => q.toLowerCase() !== clean.toLowerCase());
+    this.searches = [clean, ...others].slice(0, MAX_SEARCHES);
+    this.save();
+  }
+
+  removeSearch(query) {
+    this.searches = query === undefined ? [] : this.searches.filter((q) => q !== query);
+    this.save();
+  }
+
+  setShelves(ids) {
+    this.shelves = [...ids];
+    this.save();
+  }
+
   // ---- recents ----
+  clearRecents() {
+    this.recents = [];
+    this.save();
+  }
+
   addRecent(track) {
     const clean = sanitizeTrack(track);
     if (!clean) return;

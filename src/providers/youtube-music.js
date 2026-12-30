@@ -12,7 +12,7 @@
 // - Tauri desktop: @tauri-apps/plugin-http fetch (Rust side, no CORS).
 // - Web dev (Vite): requests rewritten to /ytm-proxy (see vite.config.js).
 // - Deployed web: Innertube sends no CORS headers, so this provider
-//   reports unavailable and Beatnova shows previews + local files.
+//   reports unavailable and Beatnova plays 30-second previews.
 // - Node (tests/scripts): direct fetch.
 //
 // ToS note: using YouTube Music through Innertube may violate YouTube's
@@ -51,7 +51,7 @@ export function ytmAvailability(env = detectEnv()) {
       return {
         available: false,
         mode: env,
-        reason: 'Full songs via YouTube Music are available in the Beatnova desktop app — the web version shows previews and your local files.',
+        reason: 'Full songs via YouTube Music are available in the Beatnova desktop app — the web version plays 30-second previews.',
       };
   }
 }
@@ -99,6 +99,20 @@ function textOf(value) {
 }
 
 /**
+ * Artist and album from a song row's second column, "Artist • Album • 4:56".
+ * youtubei.js only fills artists/album when those names are links, and since
+ * 2026-12-30 YouTube Music often sends them as plain text.
+ */
+export function columnFacts(item) {
+  const parts = cleanText(item?.flex_columns?.[1]?.title).split('•').map((part) => part.trim())
+    .filter((part) => part && !SUBTITLE_NOISE.test(part)
+      && !/^\d+(:\d{2})+$/.test(part)
+      && !/^[\d.,]+\s*[KMB]?\s+(views|plays)$/i.test(part)
+      && !/^(19|20)\d{2}$/.test(part));
+  return { artist: parts[0] ?? '', album: item?.item_type === 'song' ? parts[1] ?? '' : '' };
+}
+
+/**
  * Map a youtubei.js music Search result (or a plain array of items) to
  * Beatnova Tracks. Pure + exported for unit tests with fixtures.
  */
@@ -120,6 +134,7 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
     const artists = (item.artists ?? item.authors ?? [])
       .map((a) => a?.name)
       .filter(Boolean);
+    const facts = columnFacts(item);
     const thumbs = item.thumbnails ?? item.thumbnail?.contents ?? [];
     const artwork = thumbs.length
       ? [...thumbs].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? null
@@ -128,8 +143,8 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
       id: `ytmusic:${videoId}`,
       provider: 'ytmusic',
       title,
-      artist: artists.join(', ') || 'Unknown artist',
-      album: item.album?.name ?? '',
+      artist: artists.join(', ') || facts.artist || 'Unknown artist',
+      album: item.album?.name ?? facts.album,
       albumId: item.album?.id ?? null,
       artistId: (item.artists ?? item.authors ?? [])[0]?.channel_id ?? null,
       artwork,
@@ -257,7 +272,7 @@ function toTrack(item, defaults = {}, { allowUnknown = false } = {}) {
   let durationMs = null;
   if (item?.duration?.seconds) durationMs = Math.round(item.duration.seconds * 1000);
   else {
-    const durationText = cleanText(item?.duration?.text ?? item?.duration);
+    const durationText = cleanText(item?.duration?.text ?? item?.duration) || cleanText(item?.fixed_columns?.[0]?.title);
     const parts = durationText.match(/^(\d+):([0-5]\d)(?::([0-5]\d))?$/);
     if (parts) {
       const seconds = parts[3]
@@ -270,8 +285,10 @@ function toTrack(item, defaults = {}, { allowUnknown = false } = {}) {
     id: `ytmusic:${videoId}`,
     provider: 'ytmusic',
     title,
-    artist: artistNamesOf(item).join(', ') || defaults.artist || 'Unknown artist',
+    artist: artistNamesOf(item).join(', ') || columnFacts(item).artist || defaults.artist || 'Unknown artist',
+    artistId: (item?.artists ?? item?.authors ?? [])[0]?.channel_id ?? defaults.artistId ?? null,
     album: cleanText(item?.album?.name) || defaults.album || '',
+    albumId: item?.album?.id ?? defaults.albumId ?? null,
     artwork: artworkOf(item) ?? defaults.artwork ?? null,
     durationMs,
     streamUrl: null, // resolved lazily in getStreamUrl (URLs expire)
@@ -399,14 +416,14 @@ export function parseArtistPage(result, artistId) {
     } else if (/\balbums?\b/.test(title)) {
       page.albums.push(...parseAlbumItems(contents));
     } else if (/\bsongs?\b|\btop\b|\bpopular\b|\bhits?\b/.test(title)) {
-      page.topTracks.push(...tracksFromItems(contents, { artist: name, artwork }));
+      page.topTracks.push(...tracksFromItems(contents, { artist: name, artistId, artwork }));
     } else if (!title) {
       // Headerless section: infer from item types, else leave it out.
       const types = contents.map((item) => item?.item_type).filter(Boolean);
       if (types.length && types.every((type) => ['album', 'single', 'ep'].includes(type))) {
         page.albums.push(...parseAlbumItems(contents));
       } else if (types.length && types.every((type) => ['song', 'video'].includes(type))) {
-        page.topTracks.push(...tracksFromItems(contents, { artist: name, artwork }));
+        page.topTracks.push(...tracksFromItems(contents, { artist: name, artistId, artwork }));
       }
     }
   }
@@ -438,7 +455,7 @@ export function parseAlbumPage(result, albumId) {
       ?? parseYear(cleanText(header.second_subtitle)),
     tracks: tracksFromItems(
       result?.contents,
-      { artist, album: title, artwork },
+      { artist, album: title, albumId, artwork },
       { allowUnknown: true },
     ),
   };
@@ -606,11 +623,11 @@ function catalogStore(key, value) {
 
 /** Never spin forever on a hung Innertube request. */
 function withTimeout(promise, ms, label) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} timed out — check your connection`)), ms)),
-  ]);
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out — check your connection`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function assertPlayable(info) {

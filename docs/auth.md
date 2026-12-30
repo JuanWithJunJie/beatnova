@@ -1,13 +1,14 @@
-# Beatnova sign-in (Google / Discord / guest)
+# Beatnova profiles and sign-in
 
-Beatnova works immediately with a **guest/local profile** — no account,
-no server, everything stored in your browser's localStorage.
+Beatnova works immediately with a **profile on this device**: a name, a
+color and a library in your browser's localStorage. No account, no server.
+Each profile has its own library, and there is no password, so anyone who
+uses this device can open any profile on it.
 
 "Continue with Google" and "Continue with Discord" are real OAuth 2.0
 flows, but they need **your own OAuth app client IDs**. Beatnova ships
 no credentials and never will: a client ID belongs to whoever registers
-the app. Until you add yours, those buttons say so honestly instead of
-faking a login.
+the app. Until you add yours, those buttons are not shown.
 
 ## How it works
 
@@ -20,9 +21,9 @@ faking a login.
      (scopes `openid email profile`)
    - Discord: `https://discord.com/api/users/@me`
      (scopes `identify email`)
-3. Your name/avatar/email + the token are stored locally
-   (`beatnova.session.v1`). Logout clears it. Nothing is sent to any
-   Beatnova server — there isn't one.
+3. Your name, avatar and email become a profile on this device
+   (`beatnova.profiles.v1`). The access token is used once and never
+   stored. Nothing is sent to any Beatnova server — there isn't one.
 
 ## Setup (one time, ~5 minutes each)
 
@@ -55,12 +56,12 @@ restart `npm run dev`.
 
 OAuth redirects need an http(s) URL the provider can send the browser
 back to. In the desktop app, sign in from the web build first, or use a
-guest profile; a native deep-link flow is future work. Guest profiles,
+local profile; a native deep-link flow is future work. Local profiles,
 playlists, likes, and settings all work fully offline in desktop.
 
 ## Privacy notes
 
-- The access token lives in localStorage on your device only.
+- The access token is discarded as soon as your profile has loaded.
 - Beatnova requests the minimum scopes needed to show your name,
   avatar, and email. It cannot post, message, or read your library on
   either service.

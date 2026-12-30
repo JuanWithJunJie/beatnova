@@ -8,8 +8,8 @@
 //
 // In Node (tests) `import.meta.env` is undefined, so optional chaining
 // yields nulls instead of throwing. In the Vite build it is replaced
-// with the real env object. When a provider has no client ID the UI
-// should hide/disable that sign-in button (guest sign-in always works).
+// with the real env object. A provider with no client ID gets no sign-in
+// button (a profile on this device always works).
 
 function cleanId(value) {
   const id = typeof value === 'string' ? value.trim() : '';

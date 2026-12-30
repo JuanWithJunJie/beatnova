@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseItunesResults } from '../src/providers/itunes.js';
-import { parseFilename, isAudioFile } from '../src/providers/local.js';
+import { parseItunesResults, parseItunesAlbums, parseItunesArtists, parseItunesChart } from '../src/providers/itunes.js';
 
 // Trimmed real-shape fixture from the iTunes Search API (verified live 2026-12-30).
 const fixture = {
@@ -46,19 +45,28 @@ test('iTunes parser survives junk input', () => {
   assert.deepEqual(parseItunesResults({ results: 'nope' }), []);
 });
 
-test('local filename parsing: "Artist - Title" and fallbacks', () => {
-  assert.deepEqual(parseFilename('Saad Lamjarred - LM3ALLEM.mp3'), {
-    artist: 'Saad Lamjarred', title: 'LM3ALLEM',
-  });
-  assert.deepEqual(parseFilename('my_favorite_song.flac'), {
-    artist: 'Local file', title: 'my favorite song',
-  });
-  assert.deepEqual(parseFilename('A - B - C.m4a'), { artist: 'A', title: 'B - C' });
+test('iTunes albums and artists get ids their pages can open', () => {
+  const [album] = parseItunesAlbums({ results: [{ wrapperType: 'collection', collectionId: 9, collectionName: 'Discovery', artistName: 'Daft Punk', releaseDate: '2001-03-12T08:00:00Z', artworkUrl100: 'https://a.mzstatic.com/x/100x100bb.jpg' }] });
+  assert.deepEqual(album, { id: 'itunes-album:9', name: 'Discovery', artist: 'Daft Punk', artwork: 'https://a.mzstatic.com/x/400x400bb.jpg', year: '2001' });
+  assert.equal(parseItunesArtists({ results: [{ wrapperType: 'artist', artistId: 5, artistName: 'X' }] })[0].id, 'itunes-artist:5');
 });
 
-test('isAudioFile accepts audio by type or extension only', () => {
-  assert.equal(isAudioFile({ name: 'x.mp3', type: '' }), true);
-  assert.equal(isAudioFile({ name: 'x.bin', type: 'audio/mpeg' }), true);
-  assert.equal(isAudioFile({ name: 'x.png', type: 'image/png' }), false);
-  assert.equal(isAudioFile(null), false);
+test('iTunes chart feed: list, single entry, and rows without a preview', () => {
+  const entry = {
+    'im:name': { label: 'Song' }, 'im:artist': { label: 'Singer', attributes: { href: 'https://music.apple.com/us/artist/singer/77?uo=2' } },
+    'im:collection': { 'im:name': { label: 'LP' }, link: { attributes: { href: 'https://music.apple.com/us/album/lp/88?uo=2' } } },
+    'im:image': [{ label: 'https://a.mzstatic.com/x/55x55bb.png' }, { label: 'https://a.mzstatic.com/x/170x170bb.png' }],
+    link: [{ attributes: { rel: 'alternate', href: 'https://music.apple.com/s' } }, { attributes: { rel: 'enclosure', href: 'https://audio/p.m4a' } }],
+    id: { attributes: { 'im:id': '42' } },
+  };
+  const [track] = parseItunesChart({ feed: { entry: [entry] } });
+  assert.equal(track.id, 'itunes:42');
+  assert.equal(track.artistId, 'itunes-artist:77');
+  assert.equal(track.albumId, 'itunes-album:88');
+  assert.equal(track.streamUrl, 'https://audio/p.m4a');
+  assert.equal(track.isPreview, true);
+  assert.match(track.artwork, /400x400bb\.jpg$/);
+  assert.equal(parseItunesChart({ feed: { entry } }).length, 1);
+  assert.deepEqual(parseItunesChart({ feed: { entry: [{ ...entry, link: [] }] } }), []);
+  assert.deepEqual(parseItunesChart({}), []);
 });

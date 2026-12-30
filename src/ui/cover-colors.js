@@ -1,4 +1,4 @@
-// Dominant-color extraction from cover art for the background blobs.
+// Dominant-color extraction from cover art for the page and player glow.
 // Canvas readback is CORS-gated: cross-origin covers without CORS
 // headers taint the canvas and getImageData throws. Every failure path
 // returns FALLBACK_PALETTE — visuals degrade, playback never does.
@@ -30,13 +30,18 @@ export function extractColorsFromPixels(data, { count = 4, stride = 4 } = {}) {
     const key = `${r >> 4},${g >> 4},${b >> 4}`;
     const bucket = buckets.get(key) ?? { r: 0, g: 0, b: 0, n: 0, score: 0 };
     bucket.r += r; bucket.g += g; bucket.b += b; bucket.n += 1;
-    bucket.score += 0.35 + saturation; // vivid colors win ties
+    bucket.score += 0.08 + saturation; // a gray backdrop must not win over the subject
     buckets.set(key, bucket);
   }
-  const ranked = [...buckets.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, count)
-    .map((bucket) => rgbToCss([bucket.r / bucket.n, bucket.g / bucket.n, bucket.b / bucket.n]));
+  const picked = [];
+  for (const { r, g, b, n } of [...buckets.values()].sort((x, y) => y.score - x.score)) {
+    const color = [r / n, g / n, b / n];
+    // Skip near-duplicates so the glow has two colors, not one twice.
+    const distinct = picked.every((p) => Math.hypot(p[0] - color[0], p[1] - color[1], p[2] - color[2]) > 60);
+    if (distinct) picked.push(color);
+    if (picked.length === count) break;
+  }
+  const ranked = picked.map(rgbToCss);
   if (!ranked.length) return [...FALLBACK_PALETTE];
   while (ranked.length < count) ranked.push(FALLBACK_PALETTE[ranked.length % FALLBACK_PALETTE.length]);
   return ranked;

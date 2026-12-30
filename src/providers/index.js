@@ -4,26 +4,23 @@
 
 import { youtubeMusicProvider } from './youtube-music.js';
 import { itunesProvider } from './itunes.js';
-import { LocalProvider } from './local.js';
-
-export const localProvider = new LocalProvider();
 
 // Primary first: full songs (YouTube Music) before previews (iTunes).
-export const providers = [youtubeMusicProvider, itunesProvider, localProvider];
+export const providers = [youtubeMusicProvider, itunesProvider];
 
 export function getProvider(id) {
   return providers.find((p) => p.id === id) ?? null;
 }
 
-const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
- * Merge provider results sanely: local files first, then full songs, then
- * previews; drop a preview when the same title+artist exists as a full
- * track. Pure + exported for tests.
+ * Merge provider results sanely: full songs first, then previews; drop a
+ * preview when the same title+artist exists as a full track.
+ * Pure + exported for tests.
  */
 export function mergeTracks(tracks) {
-  const rank = (t) => (t.provider === 'local' ? 0 : t.isPreview ? 2 : 1);
+  const rank = (t) => (t.isPreview ? 1 : 0);
   const fullKeys = new Set(
     tracks.filter((t) => !t.isPreview).map((t) => `${norm(t.title)}|${norm(t.artist)}`),
   );

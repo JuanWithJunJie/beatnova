@@ -2,10 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { icon, ICON_NAMES, ICON_PATHS } from '../src/ui/icons.js';
 import { extractColorsFromPixels, rgbToCss, FALLBACK_PALETTE } from '../src/ui/cover-colors.js';
-import {
-  BAR_COUNT, isAnalyserSafe, simulatedBars, simulatedBass,
-  analyserBass, barsFromAnalyser,
-} from '../src/ui/visualizer.js';
+import { wavePattern, waveMask } from '../src/ui/waveform.js';
+import { artUrl, esc, fmtTime, fmtTotal } from '../src/ui/html.js';
 
 test('icons: consistent 24x24 stroke shell, currentColor, rounded ends', () => {
   assert.ok(ICON_NAMES.length >= 24);
@@ -45,32 +43,31 @@ test('cover colors: empty / black / transparent input falls back', () => {
   assert.equal(rgbToCss([255, 0, 16]), '#ff0010');
 });
 
-test('analyser safety: only blob/data/same-origin may connect', () => {
-  const origin = 'http://127.0.0.1:5173';
-  assert.equal(isAnalyserSafe('blob:http://127.0.0.1:5173/abc', origin), true);
-  assert.equal(isAnalyserSafe('http://127.0.0.1:5173/track.mp3', origin), true);
-  // Cross-origin streams without CORS would be silenced by
-  // MediaElementSource — must stay simulated.
-  assert.equal(isAnalyserSafe('https://rr4---sn.googlevideo.com/videoplayback', origin), false);
-  assert.equal(isAnalyserSafe('https://audio-ssl.itunes.apple.com/preview.m4a', origin), false);
-  assert.equal(isAnalyserSafe('', origin), false);
+test('cover colors: a gray backdrop does not beat the colorful subject', () => {
+  const [first] = extractColorsFromPixels(pixels([[150, 150, 152, 500], [30, 90, 200, 160]]), { stride: 1 });
+  const [r, , b] = [1, 3, 5].map((i) => parseInt(first.slice(i, i + 2), 16));
+  assert.ok(b - r > 80, `expected blue, got ${first}`);
 });
 
-test('simulated bars: 96 bars in range, vary over time', () => {
-  const a = simulatedBars(BAR_COUNT, 1000);
-  const b = simulatedBars(BAR_COUNT, 1600);
-  assert.equal(a.length, 96);
-  for (const v of [...a, ...b]) assert.ok(v >= 0.08 && v <= 1);
-  assert.notDeepEqual(a, b);
-  assert.ok(simulatedBass(500) >= 0 && simulatedBass(500) <= 1);
+test('waveform: stable per song, different between songs, safe in a style attribute', () => {
+  assert.deepEqual(wavePattern('ytmusic:a'), wavePattern('ytmusic:a'));
+  assert.notDeepEqual(wavePattern('ytmusic:a'), wavePattern('ytmusic:b'));
+  assert.ok(wavePattern('x', 40).every((v) => v >= 0.18 && v <= 1));
+  assert.doesNotMatch(waveMask('x', 4), /'/);
 });
 
-test('analyser mapping: bars + bass from frequency bytes', () => {
-  const bytes = new Uint8Array(256).fill(200);
-  const bars = barsFromAnalyser(bytes);
-  assert.equal(bars.length, BAR_COUNT);
-  assert.ok(bars.every((v) => v > 0.7));
-  assert.ok(analyserBass(bytes) > 0.7);
-  assert.equal(analyserBass(new Uint8Array(0)), 0);
-  assert.ok(barsFromAnalyser(null).every((v) => v === 0.08));
+test('artUrl asks each host for the shown size and leaves others alone', () => {
+  assert.equal(artUrl('https://yt3.googleusercontent.com/a=w120-h120-l90-rj', 300), 'https://yt3.googleusercontent.com/a=w300-h300-l90-rj');
+  assert.equal(artUrl('https://is1-ssl.mzstatic.com/x/400x400bb.jpg', 96), 'https://is1-ssl.mzstatic.com/x/96x96bb.jpg');
+  assert.equal(artUrl('https://example.com/a.png'), 'https://example.com/a.png');
+  assert.equal(artUrl(null), null);
+});
+
+test('text helpers: escaping and durations', () => {
+  assert.equal(esc('<img src="x" onerror=\'a\'>&'), '&lt;img src=&quot;x&quot; onerror=&#39;a&#39;&gt;&amp;');
+  assert.equal(fmtTime(65000), '1:05');
+  assert.equal(fmtTime(3725000), '1:02:05');
+  assert.equal(fmtTime(null), '');
+  assert.equal(fmtTotal([{ durationMs: 3600000 }, { durationMs: 720000 }]), '1 hr 12 min');
+  assert.equal(fmtTotal([{ durationMs: null }]), '');
 });

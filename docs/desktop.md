@@ -51,7 +51,6 @@ compiles Rust dependencies and takes a few minutes.
 - Icon: `src-tauri/icons/icon.png` is the Wave Burst logo at 512×512.
   Generate the full icon set with `npx tauri icon assets/logo-512.png`
   before a release build.
-- Native features (global media keys, Discord Rich Presence, file
-  associations, local library scanning) belong in `src-tauri/src/main.rs`
+- Native features (global media keys, Discord Rich Presence, downloads) belong in `src-tauri/src/main.rs`
   as Tauri commands, exposed to the frontend behind feature checks so the
   web build keeps working.
