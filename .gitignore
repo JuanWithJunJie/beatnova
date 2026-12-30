@@ -3,5 +3,8 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 .env
+.env.*
+!.env.example
+*.tgz
 *.log
 .DS_Store
