@@ -130,6 +130,8 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
       title,
       artist: artists.join(', ') || 'Unknown artist',
       album: item.album?.name ?? '',
+      albumId: item.album?.id ?? null,
+      artistId: (item.artists ?? item.authors ?? [])[0]?.channel_id ?? null,
       artwork,
       durationMs: item.duration?.seconds ? Math.round(item.duration.seconds * 1000) : null,
       streamUrl: null, // resolved lazily in getStreamUrl (URLs expire)
@@ -139,6 +141,332 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
     if (tracks.length >= limit) break;
   }
   return tracks;
+}
+
+// ---------------------------------------------------------------------------
+// Catalog browsing (grouped search, artist/album pages, explore, lyrics).
+// Pure parsers below take youtubei.js result objects (or plain fixtures
+// with the same fields) and return plain Beatnova shapes; the provider
+// methods further down do the fetching. Parsing is defensive throughout:
+// Text objects vs strings, thumbnail arrays vs MusicThumbnail.contents,
+// and missing fields are all normal in Innertube responses.
+// ---------------------------------------------------------------------------
+
+/** Text object | string | {runs} -> trimmed plain string ('' if none). */
+function cleanText(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number') return String(value);
+  if (typeof value.text === 'string' && value.text.trim()) return value.text.trim();
+  if (Array.isArray(value.runs) && value.runs.length) {
+    return value.runs.map((run) => run?.text ?? '').join('').trim();
+  }
+  if (typeof value.text === 'string') return value.text.trim();
+  const asString = value.toString?.();
+  return asString && asString !== '[object Object]' ? asString.trim() : '';
+}
+
+/** Largest thumbnail URL from any of the shapes youtubei.js uses. */
+function artworkOf(source) {
+  if (!source) return null;
+  const candidates = Array.isArray(source)
+    ? [source]
+    : [source.thumbnails, source.foreground_thumbnail, source.thumbnail, source.background];
+  for (const candidate of candidates) {
+    const list = Array.isArray(candidate) ? candidate : candidate?.contents;
+    if (Array.isArray(list) && list.length) {
+      const best = [...list]
+        .filter((thumb) => thumb?.url)
+        .sort((a, b) => ((b.width ?? b.height ?? 0) - (a.width ?? a.height ?? 0)))[0];
+      if (best?.url) return best.url;
+    }
+    if (typeof candidate?.url === 'string' && candidate.url) return candidate.url;
+  }
+  return null;
+}
+
+/** Accept an item array, a shelf ({contents}), or a search result. */
+function unwrapItems(input, shelfKeys = []) {
+  if (Array.isArray(input)) return input;
+  for (const key of shelfKeys) {
+    if (Array.isArray(input?.[key]?.contents)) return input[key].contents;
+  }
+  if (Array.isArray(input?.contents)) return input.contents;
+  return [];
+}
+
+function subtitleParts(item) {
+  return cleanText(item?.subtitle).split('•').map((part) => part.trim()).filter(Boolean);
+}
+
+const SUBTITLE_NOISE = /^(album|single|ep|playlist|song|video|artist|profile|podcast|station)$/i;
+
+function artistNamesOf(item) {
+  const listed = (item?.artists ?? item?.authors ?? [])
+    .map((artist) => cleanText(artist?.name ?? artist))
+    .filter(Boolean);
+  if (listed.length) return listed;
+  const author = cleanText(item?.author?.name);
+  if (author) return [author];
+  // TwoRowItem subtitle fallback: "Album • Adele • 2021", "Song • Artist".
+  return subtitleParts(item).filter((part) =>
+    !SUBTITLE_NOISE.test(part)
+    && !/^(19|20)\d{2}$/.test(part)
+    && !/views?$/i.test(part)
+    && !/subscribers?$/i.test(part)
+    && !/^\d[\d.,]*\s*(songs?|tracks?)$/i.test(part));
+}
+
+function parseYear(value) {
+  const match = cleanText(value).match(/\b(?:19|20)\d{2}\b/);
+  return match ? match[0] : null;
+}
+
+function parseSubscribers(item) {
+  const direct = cleanText(item?.subscribers);
+  if (/\d/.test(direct)) return direct;
+  const match = cleanText(item?.subtitle)
+    .match(/([\d][\d.,]*\s*[KMB]?\s+subscribers?)/i);
+  return match ? match[1].trim() : null;
+}
+
+function dedupeById(list) {
+  const seen = new Set();
+  return list.filter((entry) => {
+    if (!entry?.id || seen.has(entry.id)) return false;
+    seen.add(entry.id);
+    return true;
+  });
+}
+
+/**
+ * One youtubei.js item -> Beatnova Track (same shape as
+ * parseMusicSearchResults), or null if it is not a playable song/video.
+ * defaults fill artist/album/artwork the item itself may lack (album
+ * track lists, artist top songs). allowUnknown is for album contents,
+ * whose items can arrive typed 'unknown'/'endpoint'.
+ */
+function toTrack(item, defaults = {}, { allowUnknown = false } = {}) {
+  const type = item?.item_type;
+  const playable = !type || ['song', 'video', 'non_music_track'].includes(type)
+    || (allowUnknown && ['unknown', 'endpoint'].includes(type));
+  if (!playable) return null;
+  const videoId = item?.id ?? item?.videoId ?? item?.endpoint?.payload?.videoId;
+  const title = cleanText(item?.title) || cleanText(item?.name);
+  if (!videoId || !title) return null;
+  let durationMs = null;
+  if (item?.duration?.seconds) durationMs = Math.round(item.duration.seconds * 1000);
+  else {
+    const durationText = cleanText(item?.duration?.text ?? item?.duration);
+    const parts = durationText.match(/^(\d+):([0-5]\d)(?::([0-5]\d))?$/);
+    if (parts) {
+      const seconds = parts[3]
+        ? Number(parts[1]) * 3600 + Number(parts[2]) * 60 + Number(parts[3])
+        : Number(parts[1]) * 60 + Number(parts[2]);
+      durationMs = seconds * 1000;
+    }
+  }
+  return {
+    id: `ytmusic:${videoId}`,
+    provider: 'ytmusic',
+    title,
+    artist: artistNamesOf(item).join(', ') || defaults.artist || 'Unknown artist',
+    album: cleanText(item?.album?.name) || defaults.album || '',
+    artwork: artworkOf(item) ?? defaults.artwork ?? null,
+    durationMs,
+    streamUrl: null, // resolved lazily in getStreamUrl (URLs expire)
+    isPreview: false,
+    sourceUrl: `https://music.youtube.com/watch?v=${videoId}`,
+  };
+}
+
+function tracksFromItems(items, defaults = {}, options = {}) {
+  const { limit = Infinity, ...trackOptions } = options;
+  const tracks = [];
+  for (const item of unwrapItems(items)) {
+    const track = toTrack(item, defaults, trackOptions);
+    if (track) tracks.push(track);
+    if (tracks.length >= limit) break;
+  }
+  return dedupeById(tracks);
+}
+
+/**
+ * Artist shelf/carousel items -> [{ id, name, artwork, subscribers }].
+ * subscribers is a display string ("1.2M subscribers") or null.
+ */
+export function parseArtistItems(items, { limit = Infinity } = {}) {
+  const artists = [];
+  for (const item of unwrapItems(items, ['artists'])) {
+    if (item?.item_type && !['artist', 'library_artist'].includes(item.item_type)) continue;
+    const name = cleanText(item?.name) || cleanText(item?.title);
+    if (!item?.id || !name) continue;
+    artists.push({
+      id: item.id,
+      name,
+      artwork: artworkOf(item),
+      subscribers: parseSubscribers(item),
+    });
+    if (artists.length >= limit) break;
+  }
+  return dedupeById(artists);
+}
+
+/**
+ * Album/single shelf/carousel items ->
+ * [{ id, name, artwork, artist, year }]. artist is '' and year null
+ * when the item does not carry them (artist-page singles often don't;
+ * parseArtistPage fills the artist in).
+ */
+export function parseAlbumItems(items, { limit = Infinity } = {}) {
+  const albums = [];
+  for (const item of unwrapItems(items, ['albums'])) {
+    if (item?.item_type && !['album', 'single', 'ep'].includes(item.item_type)) continue;
+    const name = cleanText(item?.title) || cleanText(item?.name);
+    if (!item?.id || !name) continue;
+    albums.push({
+      id: item.id,
+      name,
+      artwork: artworkOf(item),
+      artist: artistNamesOf(item).join(', '),
+      year: parseYear(item?.year) ?? parseYear(cleanText(item?.subtitle)),
+    });
+    if (albums.length >= limit) break;
+  }
+  return dedupeById(albums);
+}
+
+function normalizeName(value) {
+  return cleanText(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Rank artists for a query: exact normalized name first, then
+ * startsWith, then includes; original order breaks ties. Non-mutating.
+ */
+export function rankArtists(artists, query) {
+  const needle = normalizeName(query);
+  const list = Array.isArray(artists) ? [...artists] : [];
+  if (!needle) return list;
+  const bucket = (artist) => {
+    const name = normalizeName(artist?.name);
+    if (name === needle) return 0;
+    if (name.startsWith(needle)) return 1;
+    if (name.includes(needle)) return 2;
+    return 3;
+  };
+  return list
+    .map((artist, index) => ({ artist, index, rank: bucket(artist) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ artist }) => artist);
+}
+
+/**
+ * yt.music.getArtist() result -> artist page shape. Sections are
+ * classified by header-title heuristics (Top songs/Songs, Albums,
+ * Singles/EPs); other sections (Videos, Playlists, Fans also like…)
+ * are ignored, as are unrecognized ones.
+ */
+export function parseArtistPage(result, artistId) {
+  const header = result?.header ?? {};
+  const name = cleanText(header.title) || cleanText(header.name);
+  const artwork = artworkOf(header);
+  const page = {
+    id: artistId ?? result?.id ?? null,
+    name,
+    description: cleanText(header.description) || cleanText(header.description?.description),
+    artwork,
+    subscribers: parseSubscribers(header),
+    topTracks: [],
+    albums: [],
+    singles: [],
+  };
+  const sections = Array.isArray(result?.sections) ? result.sections : [];
+  for (const section of sections) {
+    const contents = Array.isArray(section?.contents) ? section.contents : [];
+    if (!contents.length) continue;
+    const title = (cleanText(section?.header?.title)
+      || cleanText(section?.title)
+      || cleanText(section?.header)).toLowerCase();
+    if (/\bsingles?\b|\beps?\b/.test(title)) {
+      page.singles.push(...parseAlbumItems(contents));
+    } else if (/\balbums?\b/.test(title)) {
+      page.albums.push(...parseAlbumItems(contents));
+    } else if (/\bsongs?\b|\btop\b|\bpopular\b|\bhits?\b/.test(title)) {
+      page.topTracks.push(...tracksFromItems(contents, { artist: name, artwork }));
+    } else if (!title) {
+      // Headerless section: infer from item types, else leave it out.
+      const types = contents.map((item) => item?.item_type).filter(Boolean);
+      if (types.length && types.every((type) => ['album', 'single', 'ep'].includes(type))) {
+        page.albums.push(...parseAlbumItems(contents));
+      } else if (types.length && types.every((type) => ['song', 'video'].includes(type))) {
+        page.topTracks.push(...tracksFromItems(contents, { artist: name, artwork }));
+      }
+    }
+  }
+  page.topTracks = dedupeById(page.topTracks);
+  page.albums = dedupeById(page.albums).map((album) => ({ ...album, artist: album.artist || name }));
+  page.singles = dedupeById(page.singles).map((single) => ({ ...single, artist: single.artist || name }));
+  return page;
+}
+
+/**
+ * yt.music.getAlbum() result -> album page shape. Track artist, album
+ * and artwork fall back to the header, which is where album track
+ * lists usually keep them.
+ */
+export function parseAlbumPage(result, albumId) {
+  const header = result?.header ?? {};
+  const title = cleanText(header.title) || cleanText(header.name);
+  const artist = cleanText(header.author?.name)
+    || cleanText(header.strapline_text_one)
+    || artistNamesOf(header).join(', ');
+  const artwork = artworkOf(header) ?? artworkOf(result?.background) ?? artworkOf(result);
+  return {
+    id: albumId ?? result?.id ?? null,
+    title,
+    artist,
+    artwork,
+    year: parseYear(header.year)
+      ?? parseYear(cleanText(header.subtitle))
+      ?? parseYear(cleanText(header.second_subtitle)),
+    tracks: tracksFromItems(
+      result?.contents,
+      { artist, album: title, artwork },
+      { allowUnknown: true },
+    ),
+  };
+}
+
+/**
+ * yt.music.getExplore() result -> [{ title, tracks }], keeping only
+ * playable song/video items per section and dropping empty sections.
+ */
+export function parseExploreSections(result, { limitPerSection = 20 } = {}) {
+  const sections = Array.isArray(result) ? result : (result?.sections ?? []);
+  const parsed = [];
+  for (const section of Array.isArray(sections) ? sections : []) {
+    const tracks = tracksFromItems(section?.contents, {}, { limit: limitPerSection });
+    if (!tracks.length) continue;
+    const title = cleanText(section?.header?.title)
+      || cleanText(section?.title)
+      || cleanText(section?.header)
+      || 'Trending';
+    parsed.push({ title, tracks });
+  }
+  return parsed;
+}
+
+/** yt.music.getLyrics() shelf (or undefined) -> plain text or null. */
+export function parseLyricsText(result) {
+  if (typeof result === 'string') return result.trim() || null;
+  return cleanText(result?.description) || null;
 }
 
 /**
@@ -264,6 +592,17 @@ async function getInnertube(mode, { fresh = false, visitorData = null } = {}) {
 
 const searchCache = new Map();
 const streamCache = new Map();
+const catalogCache = new Map(); // grouped search / pages / trending / lyrics
+
+function catalogCached(key) {
+  const cached = catalogCache.get(key);
+  return cached && Date.now() - cached.at < SEARCH_CACHE_MS ? cached.value : undefined;
+}
+
+function catalogStore(key, value) {
+  catalogCache.set(key, { at: Date.now(), value });
+  return value;
+}
 
 /** Never spin forever on a hung Innertube request. */
 function withTimeout(promise, ms, label) {
@@ -542,6 +881,199 @@ export const youtubeMusicProvider = {
 
   async homeSection(seed, { limit = 18, signal } = {}) {
     return this.search(seed, { limit, signal });
+  },
+
+  /**
+   * Grouped search: artists (ranked, exact name first), albums and
+   * songs from parallel type-filtered searches. Partial failure still
+   * returns the groups that answered; total failure throws classified.
+   * Disabled provider / empty query -> empty groups, like search().
+   */
+  async searchGrouped(query, { limit = 20 } = {}) {
+    const empty = { artists: [], albums: [], songs: [] };
+    if (!isYtmEnabled() || !String(query ?? '').trim()) return empty;
+    const { available, mode, reason } = ytmAvailability();
+    if (!available) throw new YtmUnavailableError(reason);
+    const cacheKey = `grouped|${query.trim().toLowerCase()}|${limit}`;
+    const cached = catalogCached(cacheKey);
+    if (cached) return cached;
+    let yt;
+    try {
+      yt = await withTimeout(getInnertube(mode), 20000, 'YouTube Music connection');
+    } catch (err) {
+      throw new Error(classifyYtmError(err));
+    }
+    const shelfItems = (result, key, types) => {
+      if (Array.isArray(result?.[key]?.contents)) return result[key].contents;
+      // Filtered shelves are not always titled the way the getters
+      // expect; fall back to scanning every shelf by item type.
+      const items = [];
+      for (const shelf of Array.isArray(result?.contents) ? result.contents : []) {
+        for (const item of Array.isArray(shelf?.contents) ? shelf.contents : []) {
+          if (types.includes(item?.item_type)) items.push(item);
+        }
+      }
+      return items;
+    };
+    const [artistResult, albumResult, songResult] = await Promise.allSettled([
+      withTimeout(yt.music.search(query, { type: 'artist' }), 20000, 'YouTube Music artist search'),
+      withTimeout(yt.music.search(query, { type: 'album' }), 20000, 'YouTube Music album search'),
+      withTimeout(yt.music.search(query, { type: 'song' }), 20000, 'YouTube Music search'),
+    ]);
+    const settled = [artistResult, albumResult, songResult];
+    if (settled.every((result) => result.status === 'rejected')) {
+      throw new Error(classifyYtmError(settled[0].reason));
+    }
+    const grouped = {
+      artists: artistResult.status === 'fulfilled'
+        ? rankArtists(
+          parseArtistItems(shelfItems(artistResult.value, 'artists', ['artist', 'library_artist']), { limit }),
+          query,
+        )
+        : [],
+      albums: albumResult.status === 'fulfilled'
+        ? parseAlbumItems(shelfItems(albumResult.value, 'albums', ['album']), { limit })
+        : [],
+      songs: songResult.status === 'fulfilled'
+        ? parseMusicSearchResults(songResult.value, { limit })
+        : [],
+    };
+    // Only cache a complete answer; a partial one may be a transient
+    // failure and should not stick for the whole cache window.
+    if (settled.every((result) => result.status === 'fulfilled')) {
+      catalogStore(cacheKey, grouped);
+    }
+    return grouped;
+  },
+
+  /**
+   * Artist page: { id, name, description, artwork, subscribers,
+   * topTracks, albums, singles }. Throws YtmUnavailableError when the
+   * provider is disabled/unavailable (an empty page would be a lie).
+   */
+  async getArtistPage(artistId) {
+    if (!String(artistId ?? '').trim()) throw new Error('Artist id is required');
+    if (!isYtmEnabled()) {
+      throw new YtmUnavailableError('YouTube Music provider is disabled in Settings.');
+    }
+    const { available, mode, reason } = ytmAvailability();
+    if (!available) throw new YtmUnavailableError(reason);
+    const cacheKey = `artist|${artistId}`;
+    const cached = catalogCached(cacheKey);
+    if (cached) return cached;
+    try {
+      const yt = await withTimeout(getInnertube(mode), 20000, 'YouTube Music connection');
+      const result = await withTimeout(
+        yt.music.getArtist(artistId), 20000, 'YouTube Music artist lookup');
+      const page = parseArtistPage(result, artistId);
+      // The Top songs shelf is often just 5 tracks; top it up from the
+      // full songs list when it is sparse. Best-effort only.
+      if (page.topTracks.length < 5 && typeof result?.getAllSongs === 'function') {
+        try {
+          const shelf = await withTimeout(result.getAllSongs(), 20000, 'YouTube Music artist songs');
+          const extra = tracksFromItems(shelf?.contents ?? shelf, {
+            artist: page.name,
+            artwork: page.artwork,
+          });
+          page.topTracks = dedupeById([...page.topTracks, ...extra]).slice(0, 20);
+        } catch (err) {
+          console.info(`[Beatnova/YTM] artist top songs top-up failed — ${err?.message ?? err}`);
+        }
+      }
+      return catalogStore(cacheKey, page);
+    } catch (err) {
+      throw new Error(classifyYtmError(err));
+    }
+  },
+
+  /**
+   * Album page: { id, title, artist, artwork, year, tracks } with
+   * playable Beatnova tracks. Same guard behavior as getArtistPage.
+   */
+  async getAlbumPage(albumId) {
+    if (!String(albumId ?? '').trim()) throw new Error('Album id is required');
+    if (!isYtmEnabled()) {
+      throw new YtmUnavailableError('YouTube Music provider is disabled in Settings.');
+    }
+    const { available, mode, reason } = ytmAvailability();
+    if (!available) throw new YtmUnavailableError(reason);
+    const cacheKey = `album|${albumId}`;
+    const cached = catalogCached(cacheKey);
+    if (cached) return cached;
+    try {
+      const yt = await withTimeout(getInnertube(mode), 20000, 'YouTube Music connection');
+      const result = await withTimeout(
+        yt.music.getAlbum(albumId), 20000, 'YouTube Music album lookup');
+      return catalogStore(cacheKey, parseAlbumPage(result, albumId));
+    } catch (err) {
+      throw new Error(classifyYtmError(err));
+    }
+  },
+
+  /**
+   * Trending/explore sections: [{ title, tracks }]. Tries the real
+   * Explore page first; if it yields no playable sections (it is
+   * often albums/playlists only, or region-gated), falls back to
+   * curated searches. Disabled -> []; total failure throws classified.
+   */
+  async getTrending() {
+    if (!isYtmEnabled()) return [];
+    const { available, mode, reason } = ytmAvailability();
+    if (!available) throw new YtmUnavailableError(reason);
+    const cached = catalogCached('trending');
+    if (cached) return cached;
+    let exploreError = null;
+    try {
+      const yt = await withTimeout(getInnertube(mode), 20000, 'YouTube Music connection');
+      const result = await withTimeout(yt.music.getExplore(), 20000, 'YouTube Music explore');
+      const sections = parseExploreSections(result);
+      if (sections.length) return catalogStore('trending', sections);
+    } catch (err) {
+      exploreError = err;
+      console.info(`[Beatnova/YTM] explore failed — ${err?.message ?? err} (falling back to curated searches)`);
+    }
+    const seeds = [
+      ['Moroccan music trending', 'Moroccan trending'],
+      ['Arabic hits', 'Arabic hits'],
+      ['global top hits', 'Global top hits'],
+      ['hip hop trending', 'Hip hop trending'],
+    ];
+    const results = await Promise.allSettled(
+      seeds.map(([seed]) => this.search(seed, { limit: 12 })),
+    );
+    const sections = results
+      .map((result, index) => ({
+        title: seeds[index][1],
+        tracks: result.status === 'fulfilled' ? result.value : [],
+      }))
+      .filter((section) => section.tracks.length);
+    if (sections.length) return catalogStore('trending', sections);
+    const fallbackError = results.find((result) => result.status === 'rejected')?.reason;
+    throw new Error(classifyYtmError(
+      exploreError ?? fallbackError ?? new Error('YouTube Music returned no trending sections'),
+    ));
+  },
+
+  /**
+   * Plain lyrics text for a video id (raw or ytmusic:-prefixed), or
+   * null when YouTube Music has none / the provider is disabled.
+   */
+  async getLyricsText(videoId) {
+    const id = String(videoId ?? '').replace(/^ytmusic:/, '').trim();
+    if (!id || !isYtmEnabled()) return null;
+    const { available, mode, reason } = ytmAvailability();
+    if (!available) throw new YtmUnavailableError(reason);
+    const cacheKey = `lyrics|${id}`;
+    const cached = catalogCached(cacheKey);
+    if (cached !== undefined) return cached;
+    try {
+      const yt = await withTimeout(getInnertube(mode), 20000, 'YouTube Music connection');
+      const result = await withTimeout(
+        yt.music.getLyrics(id), 20000, 'YouTube Music lyrics lookup');
+      return catalogStore(cacheKey, parseLyricsText(result));
+    } catch (err) {
+      throw new Error(classifyYtmError(err));
+    }
   },
 
   // Set by getStreamUrl: { client, itag, muxed } of the winning client,

@@ -8,9 +8,10 @@ Beatnova is a free, open-source music player — desktop + web first, built
 around a **provider plugin architecture**: the core is a fast, beautiful
 player, and catalogs plug in as providers anyone can contribute.
 
-No ads. No account. No subscription holding your library hostage.
+No ads. No subscription holding your library hostage. Sign in with Google,
+Discord, or a guest profile — your library stays on your device either way.
 
-> **v0.2 honest status:** the **YouTube Music provider plays full songs**
+> **v0.4 honest status:** the **YouTube Music provider plays full songs**
 > (anonymous, unofficial Innertube) in the **desktop app** and in
 > **web dev** (`npm run dev`, via a dev proxy). A deployed web build
 > can't call Innertube (no CORS headers), so there Beatnova honestly
@@ -25,26 +26,34 @@ No ads. No account. No subscription holding your library hostage.
 
 ## Features
 
-- 🎧 **Full player** — queue with reorder/remove, shuffle, repeat
-  (off/all/one), seek, volume, play-next, keyboard shortcuts
-  (`Space`, `←/→` seek, `↑/↓` volume, `N`/`P`, `Q` queue, `/` search),
-  Media Session integration (OS media keys + lock-screen metadata)
-- 🎵 **Full songs** via the YouTube Music provider (desktop + web dev),
-  with a sidebar toggle to disable it
-- 🔎 **Search** across all providers at once — local files first, then
-  full songs, then badged previews; duplicates merged
-- 🏠 **Home rows** — Moroccan & Arabic, Trending Pop, Hip-Hop Heat,
-  Chill Nova, plus your recently played
-- ♥ **Liked songs & playlists** — create/rename/delete, persisted locally,
-  no account needed
-- ▤ **Local files** — drag & drop anywhere; full playback; files never
-  leave your device
-- 🔌 **Provider architecture** — add a catalog without touching core
+- **Spotify-style layout, Apple-style glass** — top search, library rail,
+  quick picks, filter chips, now-playing + lyrics panel, frosted surfaces,
+  no purple/gradient clichés
+- **Sign in** — Continue with Google or Discord (your own OAuth client IDs,
+  see [docs/auth.md](docs/auth.md)), or a guest/local profile that works
+  immediately; session persists locally, logout/switch anytime
+- **Full songs** via the YouTube Music provider (desktop + web dev),
+  Metrolist-style stream chain, with a toggle to disable it
+- **Accurate grouped search** — top-result artist, Artists / Songs / Albums;
+  search a rapper by name, open their page, play top tracks and albums
+- **Artist & album pages** — header artwork, subscribers, follow artist,
+  albums/singles grids, full album tracklists that play in full
+- **Trending** — YouTube Music explore/charts with curated fallback rows
+- **Lyrics** — synced lines from LRCLIB highlighted as the song plays,
+  YouTube Music lyrics as fallback, honest empty state
+- **Playlists** — create with name + description, cover art from tracks,
+  edit/delete, add/remove from any track menu, play/shuffle
+- **Customize** — accent color, dark/light glass, glass transparency,
+  density, collapsed sidebar; all persisted
+- **Full player** — queue reorder/remove, shuffle, repeat, seek, volume,
+  play-next, keyboard shortcuts, Media Session; auto-skip is capped,
+  toasts never stack
+- **Local files** — drag & drop anywhere or from the Local Files view;
+  full playback; files never leave your device
+- **Provider architecture** — add a catalog without touching core
   ([docs/providers.md](docs/providers.md))
-- 🖥️ **Desktop via Tauri** — native window scaffold included
-  ([docs/desktop.md](docs/desktop.md); first build verification wanted)
-- 🌌 **Beatnova design** — deep-space dark theme, nova gradient
-  (violet → magenta → orange → amber), Sora + Inter
+- **Desktop via Tauri** — native window scaffold included
+  ([docs/desktop.md](docs/desktop.md))
 
 ## Quick start (web)
 
@@ -83,8 +92,12 @@ Prerequisites (Rust, WebView2 on Windows, …) and current status:
 ```
 src/
   app.js               UI + wiring (vanilla JS, no framework)
-  style.css            Beatnova theme
-  store.js             Liked / playlists / recents (localStorage)
+  style.css            Glass design tokens + Spotify-like layout
+  store.js             Liked / playlists / recents / followed artists
+  auth.js              Google/Discord OAuth + guest session (local)
+  config/auth.js       OAuth client IDs from .env (docs/auth.md)
+  customize.js         Accent/glass/theme/density settings
+  lyrics.js            LRCLIB synced lyrics + LRC parsing
   player/queue.js      Pure queue logic (shuffle/repeat/order) — unit-tested
   providers/
     index.js           Registry + search-all fan-out + merge/dedupe
@@ -93,7 +106,7 @@ src/
     local.js           Your files — full playback via object URLs
 src-tauri/             Desktop shell (Tauri v2)
 test/                  node:test suites
-docs/                  Provider guide, desktop guide
+docs/                  Provider, desktop, and auth guides
 ```
 
 Stack choice: **Vite + vanilla JS**. The app is one screen with a player;
@@ -115,7 +128,9 @@ core. Same for every future catalog.
 - [x] **YouTube Music provider** (Innertube) — full-song streaming
       (desktop + web dev; verify on a home connection)
 - [ ] SoundCloud + Jamendo providers
-- [ ] Synced lyrics
+- [x] Synced lyrics (LRCLIB + YouTube Music fallback)
+- [x] Artist/album pages, trending, grouped search
+- [x] Google/Discord/guest sign-in (bring your own OAuth IDs)
 - [ ] Downloads / offline cache
 - [ ] Discord Rich Presence (desktop)
 - [ ] Listen-together rooms

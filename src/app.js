@@ -3,7 +3,11 @@
 
 import { Queue } from './player/queue.js';
 import { PlaybackGuard, isAutoplayBlock } from './player/playback-guard.js';
-import { Store } from './store.js';
+import { Store, playlistArtwork } from './store.js';
+import { AUTH_CONFIG, isProviderConfigured } from './config/auth.js';
+import { buildAuthUrl, parseAuthCallback, fetchProfile, makeGuestProfile, makeState, loadSession, saveSession, clearSession } from './auth.js';
+import { ACCENTS, loadSettings, saveSettings, applySettings } from './customize.js';
+import { fetchLrclibLyrics, parsePlainLyrics, activeLineIndex } from './lyrics.js';
 import { itunesProvider } from './providers/itunes.js';
 import { youtubeMusicProvider, isYtmEnabled, setYtmEnabled } from './providers/youtube-music.js';
 import { localProvider, searchAll, getProvider } from './providers/index.js';
@@ -33,43 +37,65 @@ export function startApp(root) {
   audio.volume = store.volume;
   audio.preload = 'auto';
 
+  const settings = loadSettings(window.localStorage);
+  applySettings(settings, document.documentElement);
+  let session = loadSession(window.localStorage);
+
   const state = {
-    view: 'home', // home | search | liked | playlists | playlist | local
+    view: 'home', // home | search | trending | liked | playlist | local | artist | album
     playlistId: null,
+    artistId: null,
+    albumId: null,
     searchQuery: '',
     searchResults: [],
-    searchState: 'idle', // idle | loading | done | error
-    homeSections: new Map(), // title -> tracks | 'loading' | 'error'
+    searchArtists: [],
+    searchAlbums: [],
+    searchFilter: 'all',
+    searchState: 'idle',
+    homeSections: new Map(),
+    homeFilter: 'all',
+    trending: null, // null | 'loading' | 'error' | [{title,tracks}]
+    artistPage: null,
+    albumPage: null,
     queueOpen: false,
+    lyricsOpen: false,
+    settingsOpen: false,
+    lyrics: null, // {trackId, status, synced, plain, source}
     isPlaying: false,
   };
 
   root.innerHTML = `
-    <div class="layout">
-      <aside class="sidebar" id="sidebar"></aside>
-      <main class="main" id="main">
-        <div class="topbar">
-          <label class="search-box">
-            <span>⌕</span>
-            <input id="search-input" type="search" placeholder="Search songs, artists, your files…" autocomplete="off" />
-          </label>
-          <div class="spacer"></div>
-          <button class="btn" id="add-files-btn" title="Add your own audio files">＋ <span>Add files</span></button>
-          <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" multiple hidden />
+    <div class="layout" id="layout">
+      <header class="topbar">
+        <div class="brand"><img src="${logoUrl}" alt="Beatnova logo" /><div class="wordmark">Beatnova</div></div>
+        <label class="search-box">
+          <span>⌕</span>
+          <input id="search-input" type="search" placeholder="What do you want to play?" autocomplete="off" />
+        </label>
+        <div class="topbar-actions">
+          <button class="icon-btn" id="settings-btn" title="Customize">⚙</button>
+          <button class="profile-chip" id="profile-chip" title="Profile"></button>
         </div>
-        <div class="main-inner" id="view"></div>
-      </main>
+        <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" multiple hidden />
+      </header>
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="main" id="main"><div class="main-inner" id="view"></div></main>
+      <aside class="right-panel" id="right-panel" hidden></aside>
       <footer class="player" id="player"></footer>
     </div>
     <aside class="queue-drawer" id="queue-drawer" aria-label="Play queue"></aside>
+    <aside class="settings-panel" id="settings-panel" aria-label="Customize Beatnova"></aside>
     <div class="drag-overlay" id="drag-overlay"><div class="inner">Drop audio files<small>Files stay on this device.</small></div></div>
     <div class="toasts" id="toasts"></div>
+    <div id="auth-root"></div>
   `;
 
   const viewEl = $('#view', root);
   const sidebarEl = $('#sidebar', root);
   const playerEl = $('#player', root);
   const drawerEl = $('#queue-drawer', root);
+  const rightEl = $('#right-panel', root);
+  const settingsEl = $('#settings-panel', root);
 
   // ---------------- toasts / modal / menu ----------------
   let toastTimer = null;
@@ -85,7 +111,7 @@ export function startApp(root) {
     toastTimer = setTimeout(() => el.remove(), 3200);
   }
 
-  function openModal({ title, body, inputValue = '', confirmLabel = 'Save', danger = false, onConfirm }) {
+  function openModal({ title, body, inputValue = '', descriptionValue = null, confirmLabel = 'Save', danger = false, onConfirm }) {
     closeModal();
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
@@ -94,7 +120,8 @@ export function startApp(root) {
       <div class="modal" role="dialog" aria-modal="true">
         <h3>${esc(title)}</h3>
         ${body ? `<p>${esc(body)}</p>` : ''}
-        ${inputValue !== null ? `<input type="text" id="modal-input" value="${esc(inputValue)}" maxlength="80" />` : ''}
+        ${inputValue !== null ? `<label class="field-label">Name</label><input type="text" id="modal-input" value="${esc(inputValue)}" maxlength="80" placeholder="Playlist name" />` : ''}
+        ${descriptionValue !== null ? `<label class="field-label">Description (optional)</label><textarea id="modal-desc" maxlength="300" placeholder="What is this playlist for?">${esc(descriptionValue)}</textarea>` : ''}
         <div class="modal-actions">
           <button class="btn" data-act="cancel">Cancel</button>
           <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-act="confirm">${esc(confirmLabel)}</button>
@@ -108,8 +135,9 @@ export function startApp(root) {
     $('[data-act="confirm"]', backdrop).onclick = () => {
       const value = input ? input.value.trim() : true;
       if (input && !value) { input.focus(); return; }
+      const desc = $('#modal-desc', backdrop)?.value.trim() ?? '';
       closeModal();
-      onConfirm(value);
+      onConfirm(value, desc);
     };
     if (input) input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') $('[data-act="confirm"]', backdrop).click();
@@ -136,6 +164,8 @@ export function startApp(root) {
       <button data-act="next">⏭&ensp;Play next</button>
       <button data-act="queue">＋&ensp;Add to queue</button>
       <button data-act="like">${store.isLiked(track.id) ? '♥&ensp;Remove from Liked' : '♡&ensp;Add to Liked'}</button>
+      ${track.artistId ? `<button data-act="artist">◉&ensp;Go to artist</button>` : ''}
+      ${track.albumId ? `<button data-act="album">◎&ensp;Go to album</button>` : ''}
       <hr />
       <div class="menu-label">Add to playlist</div>
       ${playlistItems}
@@ -168,11 +198,13 @@ export function startApp(root) {
         toast(store.toggleLike(track) ? 'Added to Liked' : 'Removed from Liked');
         renderAll();
       }
+      if (act === 'artist' && track.artistId) goArtist(track.artistId);
+      if (act === 'album' && track.albumId) goAlbum(track.albumId);
       if (act === 'new-playlist') {
         openModal({
-          title: 'New playlist', body: '', inputValue: '', confirmLabel: 'Create',
-          onConfirm: (name) => {
-            const playlist = store.createPlaylist(name);
+          title: 'Create playlist', body: '', inputValue: '', descriptionValue: '', confirmLabel: 'Create',
+          onConfirm: (name, description) => {
+            const playlist = store.createPlaylist(name, description);
             if (playlist) { store.addToPlaylist(playlist.id, track); toast(`Created “${name}”`); renderSidebar(); }
           },
         });
@@ -210,6 +242,7 @@ export function startApp(root) {
       return;
     }
     if (!url) { toast('Could not play that track. Try again.'); return; }
+    if (state.lyricsOpen) loadLyrics();
     if (audio.src !== url) audio.src = url;
     try {
       await audio.play();
@@ -309,7 +342,7 @@ export function startApp(root) {
       renderPlayer(); markPlayingRows();
     }
   });
-  audio.addEventListener('timeupdate', updateSeek);
+  audio.addEventListener('timeupdate', () => { updateSeek(); highlightLyrics(); });
   audio.addEventListener('loadedmetadata', () => {
     const track = queue.current;
     if (track && track.provider === 'local' && Number.isFinite(audio.duration)) {
@@ -371,7 +404,7 @@ export function startApp(root) {
         </div>
         <div class="track-meta">
           <div class="track-title"><span>${esc(track.title)}</span>${badges(track)}${isCurrent && state.isPlaying ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</div>
-          <div class="track-artist">${esc(track.artist)}</div>
+          <div class="track-artist">${track.artistId ? `<button class="artist-link" data-row-artist>${esc(track.artist)}</button>` : esc(track.artist)}</div>
         </div>
         ${showAlbum ? `<div class="track-album">${esc(track.album ?? '')}</div>` : '<div></div>'}
         <div class="track-duration">${track.isPreview ? '0:30' : fmtTime(track.durationMs)}</div>
@@ -394,6 +427,7 @@ export function startApp(root) {
         toast(store.toggleLike(track) ? 'Added to Liked' : 'Removed from Liked');
         renderAll();
       });
+      row.querySelector('[data-row-artist]')?.addEventListener('click', (e) => { e.stopPropagation(); goArtist(track.artistId); });
       row.querySelector('[data-row-menu]').addEventListener('click', (e) => {
         e.stopPropagation();
         trackMenu(e.currentTarget, track, { playlistId });
@@ -439,36 +473,51 @@ export function startApp(root) {
     renderAll();
     $('#main', root).scrollTop = 0;
   }
+  function goArtist(artistId) {
+    if (!artistId) return;
+    state.view = 'artist'; state.artistId = artistId; state.artistPage = 'loading';
+    renderAll(); $('#main', root).scrollTop = 0;
+    youtubeMusicProvider.getArtistPage(artistId)
+      .then((page) => { if (state.artistId === artistId) { state.artistPage = page; if (state.view === 'artist') renderView(); } })
+      .catch((err) => { if (state.artistId === artistId) { state.artistPage = { error: err.message }; if (state.view === 'artist') renderView(); } });
+  }
+  function goAlbum(albumId) {
+    if (!albumId) return;
+    state.view = 'album'; state.albumId = albumId; state.albumPage = 'loading';
+    renderAll(); $('#main', root).scrollTop = 0;
+    youtubeMusicProvider.getAlbumPage(albumId)
+      .then((page) => { if (state.albumId === albumId) { state.albumPage = page; if (state.view === 'album') renderView(); } })
+      .catch((err) => { if (state.albumId === albumId) { state.albumPage = { error: err.message }; if (state.view === 'album') renderView(); } });
+  }
 
   function renderSidebar() {
     const nav = [
       ['home', '⌂', 'Home'],
       ['search', '⌕', 'Search'],
+      ['trending', '↗', 'Trending'],
       ['liked', '♥', 'Liked Songs', store.liked.size],
       ['local', '▤', 'Local Files', localProvider.tracks.length],
     ];
     sidebarEl.innerHTML = `
-      <div class="brand">
-        <img src="${logoUrl}" alt="Beatnova logo" />
-        <div class="wordmark">Beatnova</div>
-      </div>
       ${nav.map(([view, icon, label, count]) => `
         <button class="nav-item ${state.view === view ? 'active' : ''}" data-nav="${view}">
           <span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>
           ${count ? `<span class="nav-count">${count}</span>` : ''}
         </button>`).join('')}
-      <div class="sidebar-heading">Playlists
-        <button id="new-playlist-btn" title="New playlist">＋</button>
+      <div class="sidebar-heading"><span class="sh-label">Your Library</span>
+        <button id="new-playlist-btn" title="Create playlist">＋</button>
       </div>
       ${store.playlists.length
         ? store.playlists.map((p) => `
           <button class="playlist-link ${state.view === 'playlist' && state.playlistId === p.id ? 'active' : ''}" data-playlist="${p.id}">
-            <span class="pl-dot">♫</span><span class="pl-name">${esc(p.name)}</span>
+            ${playlistArtwork(p) ? `<img class="pl-dot" src="${esc(playlistArtwork(p))}" alt="" style="object-fit:cover" />` : '<span class="pl-dot">♫</span>'}<span class="pl-name">${esc(p.name)}</span>
             <span class="nav-count">${p.tracks.length}</span>
           </button>`).join('')
         : '<div class="sidebar-empty">No playlists yet.<br />Hit ＋ to make your first.</div>'}
+      ${store.followedArtistList().length ? `<div class="sidebar-heading"><span class="sh-label">Following</span></div>
+      ${store.followedArtistList().map((a) => `<button class="playlist-link" data-followed="${esc(a.id)}">${a.artwork ? `<img class="pl-dot" src="${esc(a.artwork)}" alt="" style="object-fit:cover;border-radius:999px" />` : '<span class="pl-dot">◉</span>'}<span class="pl-name">${esc(a.name)}</span></button>`).join('')}` : ''}
       <div class="sidebar-foot">
-        Free and open source.
+        <span class="foot-text">Free and open source.</span>
         <label class="ytm-toggle">
           <input type="checkbox" id="ytm-toggle" ${isYtmEnabled() ? 'checked' : ''} />
           <span>YouTube Music provider</span>
@@ -480,11 +529,14 @@ export function startApp(root) {
     sidebarEl.querySelectorAll('[data-playlist]').forEach((btn) => {
       btn.onclick = () => go('playlist', btn.dataset.playlist);
     });
+    sidebarEl.querySelectorAll('[data-followed]').forEach((btn) => {
+      btn.onclick = () => goArtist(btn.dataset.followed);
+    });
     $('#new-playlist-btn', sidebarEl).onclick = () => {
       openModal({
-        title: 'New playlist', body: '', inputValue: '', confirmLabel: 'Create',
-        onConfirm: (name) => {
-          const playlist = store.createPlaylist(name);
+        title: 'Create playlist', body: '', inputValue: '', descriptionValue: '', confirmLabel: 'Create',
+        onConfirm: (name, description) => {
+          const playlist = store.createPlaylist(name, description);
           if (playlist) { toast(`Created “${name}”`); go('playlist', playlist.id); }
         },
       });
@@ -518,15 +570,22 @@ export function startApp(root) {
 
   function renderHome() {
     const recents = store.recents.slice(0, 12);
+    const filters = [['all','All'],['music','Music'],['moroccan','Moroccan'],['chill','Chill']];
+    const visibleSections = HOME_SECTIONS.filter((sec) =>
+      state.homeFilter === 'all' || (state.homeFilter === 'moroccan' && sec.title.includes('Moroccan')) ||
+      (state.homeFilter === 'chill' && sec.title === 'Chill') ||
+      (state.homeFilter === 'music' && sec.title !== 'Chill'));
+    const quick = (recents.length ? recents : (Array.isArray(state.homeSections.get(HOME_SECTIONS[0].title)) ? state.homeSections.get(HOME_SECTIONS[0].title) : [])).slice(0, 8);
     viewEl.innerHTML = `
-      <h1 class="page-title">Home</h1>
+      <div class="chips">${filters.map(([f,label]) => `<button class="chip ${state.homeFilter===f?'active':''}" data-home-filter="${f}">${label}</button>`).join('')}</div>
+      ${quick.length ? `<div class="quick-grid" data-quick>${quick.map((t,i) => `<button class="quick-pick" data-quick-index="${i}">${artHtml(t)}<span>${esc(t.title)} — ${esc(t.artist)}</span></button>`).join('')}</div>` : ''}
       ${recents.length ? `
         <section class="section">
           <div class="section-head"><h2>Recently played</h2>
             <button class="play-all" data-play-recents>▶ Play all</button></div>
           <div class="card-row" data-recents>${recents.map((t, i) => cardHtml(t, i)).join('')}</div>
         </section>` : ''}
-      ${HOME_SECTIONS.map((section) => {
+      ${visibleSections.map((section) => {
         const data = state.homeSections.get(section.title);
         let body;
         if (!data || data === 'loading') {
@@ -548,6 +607,8 @@ export function startApp(root) {
           </section>`;
       }).join('')}`;
 
+    viewEl.querySelectorAll('[data-home-filter]').forEach((b) => { b.onclick = () => { state.homeFilter = b.dataset.homeFilter; renderView(); }; });
+    viewEl.querySelectorAll('[data-quick-index]').forEach((b) => { b.onclick = () => playTracks(quick, Number(b.dataset.quickIndex)); });
     if (recents.length) {
       bindCards($('[data-recents]', viewEl), recents);
       $('[data-play-recents]', viewEl).onclick = () => playTracks(recents, 0);
@@ -569,32 +630,137 @@ export function startApp(root) {
   }
 
   function renderSearch() {
+    const chips = [['all','All'],['songs','Songs'],['artists','Artists'],['albums','Albums']];
     let body;
     if (!state.searchQuery.trim()) {
-      body = emptyState('⌕', 'Search',
-        'Songs, artists, albums, and your local files.');
+      body = emptyState('⌕', 'Search', 'Artists, albums, songs, and your local files. Search a rapper by name to open their page.');
     } else if (state.searchState === 'loading') {
       body = `<div class="skeleton-list" aria-label="Searching">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`;
     } else if (state.searchState === 'error') {
-      body = emptyState('⌕', 'Search failed',
-        'The catalog provider did not answer. Check your connection and try again.', 'Try again', 'retry-search');
-    } else if (!state.searchResults.length) {
-      body = emptyState('⌕', `No results for “${state.searchQuery}”`,
-        'Try another spelling, or add the file yourself.', 'Add files', 'add-files');
+      body = emptyState('⌕', 'Search failed', 'The catalog provider did not answer. Check your connection and try again.', 'Try again', 'retry-search');
+    } else if (!state.searchResults.length && !state.searchArtists.length && !state.searchAlbums.length) {
+      body = emptyState('⌕', `No results for “${state.searchQuery}”`, 'Try another spelling.');
     } else {
-      body = `<div class="track-list" data-search-list>
-        ${state.searchResults.map((t, i) => trackRow(t, i, state.searchResults)).join('')}
-      </div>`;
+      const f = state.searchFilter;
+      const top = state.searchArtists[0];
+      body = `
+      ${f === 'all' && top ? `<div class="top-result">
+          ${top.artwork ? `<img src="${esc(top.artwork)}" alt="" />` : '<div class="art-placeholder" style="width:96px;height:96px;border-radius:999px">◉</div>'}
+          <div><div class="badge badge-ytm">Top result · Artist</div><h2>${esc(top.name)}</h2>
+          <div class="hero-sub">${top.subscribers ? esc(top.subscribers) : 'Artist'}</div>
+          <button class="btn btn-primary" data-open-artist="${esc(top.id)}">Open artist page</button></div>
+        </div>` : ''}
+      ${(f === 'all' || f === 'artists') && state.searchArtists.length ? `
+        <section class="section"><div class="section-head"><h2>Artists</h2></div>
+        <div class="result-artists">${state.searchArtists.map((a) => `
+          <button class="artist-tile" data-open-artist="${esc(a.id)}">
+            ${a.artwork ? `<img src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◉</div>'}
+            <div class="card-title">${esc(a.name)}</div><div class="card-artist">Artist${a.subscribers ? ` · ${esc(a.subscribers)}` : ''}</div>
+          </button>`).join('')}</div></section>` : ''}
+      ${(f === 'all' || f === 'songs') && state.searchResults.length ? `
+        <section class="section"><div class="section-head"><h2>Songs</h2></div>
+        <div class="track-list" data-search-list>${state.searchResults.map((t, i) => trackRow(t, i, state.searchResults)).join('')}</div></section>` : ''}
+      ${(f === 'all' || f === 'albums') && state.searchAlbums.length ? `
+        <section class="section"><div class="section-head"><h2>Albums</h2></div>
+        <div class="card-row">${state.searchAlbums.map((a) => `
+          <button class="card" data-open-album="${esc(a.id)}">
+            ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◎</div>'}
+            <div class="card-title">${esc(a.name)}</div><div class="card-artist">${esc(a.artist ?? '')}${a.year ? ` · ${esc(a.year)}` : ''}</div>
+          </button>`).join('')}</div></section>` : ''}`;
     }
     viewEl.innerHTML = `
-      <h1 class="page-title">Search</h1>
-      <p class="page-sub">${state.searchQuery
-        ? `Results for <b>“${esc(state.searchQuery)}”</b>.${state.searchErrors?.length ? `<br />${esc(state.searchErrors[0].message)}` : ''}`
-        : ''}</p>
+      <div class="chips">${chips.map(([f,label]) => `<button class="chip ${state.searchFilter===f?'active':''}" data-search-filter="${f}">${label}</button>`).join('')}</div>
+      ${state.searchQuery ? `<p class="page-sub">Results for <b>“${esc(state.searchQuery)}”</b>.${state.searchErrors?.length ? `<br />${esc(state.searchErrors[0].message)}` : ''}</p>` : ''}
       ${body}`;
     const list = $('[data-search-list]', viewEl);
     if (list) bindTrackList(list, state.searchResults);
+    viewEl.querySelectorAll('[data-search-filter]').forEach((b) => { b.onclick = () => { state.searchFilter = b.dataset.searchFilter; renderView(); }; });
+    viewEl.querySelectorAll('[data-open-artist]').forEach((b) => { b.onclick = () => goArtist(b.dataset.openArtist); });
+    viewEl.querySelectorAll('[data-open-album]').forEach((b) => { b.onclick = () => goAlbum(b.dataset.openAlbum); });
     bindEmptyActions();
+  }
+
+  function renderTrending() {
+    if (state.trending === null) {
+      state.trending = 'loading';
+      youtubeMusicProvider.getTrending()
+        .then((sections) => { state.trending = sections; if (state.view === 'trending') renderView(); })
+        .catch((err) => { state.trending = { error: err.message }; if (state.view === 'trending') renderView(); });
+    }
+    let body;
+    if (state.trending === 'loading') body = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(8)}</div>`;
+    else if (state.trending?.error) body = emptyState('↗', 'Trending unavailable', state.trending.error, 'Try again', 'retry-trending');
+    else if (!state.trending?.length) body = emptyState('↗', 'Nothing trending', 'Check back later.');
+    else body = state.trending.map((sec, si) => `
+      <section class="section"><div class="section-head"><h2>${esc(sec.title)}</h2>
+        <button class="play-all" data-play-trending="${si}">▶ Play all</button></div>
+        <div class="track-list" data-trending-list="${si}">${sec.tracks.slice(0, 10).map((t, i) => trackRow(t, i, sec.tracks.slice(0, 10))).join('')}</div>
+      </section>`).join('');
+    viewEl.innerHTML = `<h1 class="page-title">Trending</h1><p class="page-sub">What people are playing right now, full songs first.</p>${body}`;
+    if (Array.isArray(state.trending)) state.trending.forEach((sec, si) => {
+      const list = viewEl.querySelector(`[data-trending-list="${si}"]`);
+      if (list) bindTrackList(list, sec.tracks.slice(0, 10));
+      viewEl.querySelector(`[data-play-trending="${si}"]`)?.addEventListener('click', () => playTracks(sec.tracks, 0));
+    });
+    bindEmptyActions();
+  }
+
+  function albumTiles(albums) {
+    return `<div class="card-row">${albums.map((a) => `
+      <button class="card" data-open-album="${esc(a.id)}">
+        ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◎</div>'}
+        <div class="card-title">${esc(a.name)}</div><div class="card-artist">${a.year ? esc(a.year) : 'Album'}</div>
+      </button>`).join('')}</div>`;
+  }
+
+  function renderArtist() {
+    const page = state.artistPage;
+    if (page === 'loading' || !page) { viewEl.innerHTML = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`; return; }
+    if (page.error) { viewEl.innerHTML = emptyState('◉', 'Artist unavailable', page.error); return; }
+    const following = store.isFollowingArtist(page.id);
+    viewEl.innerHTML = `
+      <div class="artist-hero">
+        ${page.artwork ? `<img class="hero-photo" src="${esc(page.artwork)}" alt="" />` : '<div class="hero-photo" style="display:grid;place-items:center;font-size:54px;color:var(--text-3)">◉</div>'}
+        <div><div class="badge badge-ytm">Artist</div><h1>${esc(page.name)}</h1>
+          <div class="hero-sub">${page.subscribers ? `${esc(page.subscribers)}<br />` : ''}${page.description ? esc(page.description.slice(0, 280)) : ''}</div>
+          <div class="hero-actions">
+            ${page.topTracks.length ? '<button class="btn btn-primary" data-play-artist>▶ Play top tracks</button>' : ''}
+            <button class="btn" data-follow-artist>${following ? 'Following' : 'Follow'}</button>
+          </div></div>
+      </div>
+      ${page.topTracks.length ? `<section class="section"><div class="section-head"><h2>Top tracks</h2></div>
+        <div class="track-list" data-artist-list>${page.topTracks.map((t, i) => trackRow(t, i, page.topTracks)).join('')}</div></section>` : ''}
+      ${page.albums.length ? `<section class="section"><div class="section-head"><h2>Albums</h2></div>${albumTiles(page.albums)}</section>` : ''}
+      ${page.singles.length ? `<section class="section"><div class="section-head"><h2>Singles & EPs</h2></div>${albumTiles(page.singles)}</section>` : ''}`;
+    const list = $('[data-artist-list]', viewEl);
+    if (list) bindTrackList(list, page.topTracks);
+    $('[data-play-artist]', viewEl)?.addEventListener('click', () => playTracks(page.topTracks, 0));
+    $('[data-follow-artist]', viewEl).onclick = () => {
+      toast(store.toggleFollowArtist(page) ? `Following ${page.name}` : `Unfollowed ${page.name}`);
+      renderAll();
+    };
+    viewEl.querySelectorAll('[data-open-album]').forEach((b) => { b.onclick = () => goAlbum(b.dataset.openAlbum); });
+  }
+
+  function renderAlbum() {
+    const page = state.albumPage;
+    if (page === 'loading' || !page) { viewEl.innerHTML = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`; return; }
+    if (page.error) { viewEl.innerHTML = emptyState('◎', 'Album unavailable', page.error); return; }
+    viewEl.innerHTML = `
+      <div class="artist-hero">
+        ${page.artwork ? `<img class="album-art-lg" src="${esc(page.artwork)}" alt="" />` : '<div class="album-art-lg" style="display:grid;place-items:center;font-size:54px;color:var(--text-3)">◎</div>'}
+        <div><div class="badge badge-ytm">Album</div><h1>${esc(page.title)}</h1>
+          <div class="hero-sub">${esc(page.artist)}${page.year ? ` · ${esc(page.year)}` : ''} · ${page.tracks.length} tracks</div>
+          <div class="hero-actions">
+            ${page.tracks.length ? '<button class="btn btn-primary" data-play-album>▶ Play</button><button class="btn" data-shuffle-album>⤨ Shuffle</button>' : ''}
+          </div></div>
+      </div>
+      ${page.tracks.length ? `<div class="track-list" data-album-list>${page.tracks.map((t, i) => trackRow(t, i, page.tracks)).join('')}</div>`
+        : emptyState('◎', 'No tracks listed', 'This album returned no playable tracks.')}`;
+    const list = $('[data-album-list]', viewEl);
+    if (list) bindTrackList(list, page.tracks);
+    $('[data-play-album]', viewEl)?.addEventListener('click', () => playTracks(page.tracks, 0));
+    $('[data-shuffle-album]', viewEl)?.addEventListener('click', () => { queue.setShuffle(true); playTracks(page.tracks, Math.floor(Math.random() * page.tracks.length)); renderPlayer(); });
   }
 
   function renderLiked() {
@@ -633,13 +799,14 @@ export function startApp(root) {
     const tracks = playlist.tracks;
     viewEl.innerHTML = `
       <div class="playlist-hero">
-        <div class="hero-art">♫</div>
+        ${playlistArtwork(playlist) ? `<img class="hero-art" src="${esc(playlistArtwork(playlist))}" alt="" style="object-fit:cover" />` : '<div class="hero-art">♫</div>'}
         <div>
           <h1>${esc(playlist.name)}</h1>
+          ${playlist.description ? `<div class="hero-sub">${esc(playlist.description)}</div>` : ''}
           <div class="hero-sub">${tracks.length} song${tracks.length === 1 ? '' : 's'} · saved on this device</div>
           <div class="hero-actions">
-            ${tracks.length ? '<button class="btn btn-primary" data-play-playlist>▶ Play</button>' : ''}
-            <button class="btn" data-rename-playlist>✎ Rename</button>
+            ${tracks.length ? '<button class="btn btn-primary" data-play-playlist>▶ Play</button><button class="btn" data-shuffle-playlist>⤨ Shuffle</button>' : ''}
+            <button class="btn" data-rename-playlist>✎ Edit</button>
             <button class="btn" data-delete-playlist>✕ Delete</button>
           </div>
         </div>
@@ -652,10 +819,11 @@ export function startApp(root) {
     const list = $('[data-playlist-list]', viewEl);
     if (list) bindTrackList(list, tracks, { playlistId: playlist.id });
     $('[data-play-playlist]', viewEl)?.addEventListener('click', () => playTracks(tracks, 0));
+    $('[data-shuffle-playlist]', viewEl)?.addEventListener('click', () => { queue.setShuffle(true); playTracks(tracks, Math.floor(Math.random() * tracks.length)); renderPlayer(); });
     $('[data-rename-playlist]', viewEl).onclick = () => {
       openModal({
-        title: 'Rename playlist', body: '', inputValue: playlist.name, confirmLabel: 'Rename',
-        onConfirm: (name) => { store.renamePlaylist(playlist.id, name); renderAll(); },
+        title: 'Edit playlist', body: '', inputValue: playlist.name, descriptionValue: playlist.description ?? '', confirmLabel: 'Save',
+        onConfirm: (name, description) => { store.updatePlaylist(playlist.id, { name, description }); renderAll(); },
       });
     };
     $('[data-delete-playlist]', viewEl).onclick = () => {
@@ -723,6 +891,7 @@ export function startApp(root) {
         if (action === 'go-search') { go('search'); $('#search-input', root).focus(); }
         if (action === 'add-files') $('#file-input', root).click();
         if (action === 'retry-search') runSearch(state.searchQuery);
+        if (action === 'retry-trending') { state.trending = null; renderView(); }
       };
     });
   }
@@ -730,6 +899,9 @@ export function startApp(root) {
   function renderView() {
     if (state.view === 'home') renderHome();
     else if (state.view === 'search') renderSearch();
+    else if (state.view === 'trending') renderTrending();
+    else if (state.view === 'artist') renderArtist();
+    else if (state.view === 'album') renderAlbum();
     else if (state.view === 'liked') renderLiked();
     else if (state.view === 'playlist') renderPlaylist();
     else if (state.view === 'local') renderLocal();
@@ -770,6 +942,7 @@ export function startApp(root) {
         </div>
       </div>
       <div class="player-right">
+        <button class="ctrl-btn ${state.lyricsOpen ? 'active' : ''}" id="btn-lyrics" title="Lyrics">♪</button>
         <button class="ctrl-btn ${state.queueOpen ? 'active' : ''}" id="btn-queue" title="Queue">☰</button>
         <div class="volume-wrap">
           <button class="ctrl-btn" id="btn-mute" title="Mute / unmute">${audio.muted || audio.volume === 0 ? '🔇' : '🔊'}</button>
@@ -788,6 +961,11 @@ export function startApp(root) {
     $('#btn-repeat', playerEl).onclick = () => {
       toast(`Repeat: ${queue.cycleRepeat()}`);
       renderPlayer();
+    };
+    $('#btn-lyrics', playerEl).onclick = () => {
+      state.lyricsOpen = !state.lyricsOpen;
+      if (state.lyricsOpen) loadLyrics();
+      renderRight(); renderPlayer();
     };
     $('#btn-queue', playerEl).onclick = () => {
       state.queueOpen = !state.queueOpen;
@@ -871,20 +1049,246 @@ export function startApp(root) {
     });
   }
 
+  function renderProfile() {
+    const chip = $('#profile-chip', root);
+    if (!chip) return;
+    const profile = session?.profile;
+    chip.innerHTML = profile
+      ? `${profile.avatarUrl ? `<img class="avatar" src="${esc(profile.avatarUrl)}" alt="" />` : `<span class="avatar">${esc((profile.name || 'B').charAt(0).toUpperCase())}</span>`}<span class="profile-name">${esc(profile.name)}</span>`
+      : '<span class="avatar">B</span><span class="profile-name">Sign in</span>';
+    chip.onclick = () => { if (session) openProfileMenu(chip); else showAuth(); };
+  }
+
+  function openProfileMenu(anchor) {
+    closeMenu();
+    const menu = document.createElement('div');
+    menu.className = 'menu';
+    menu.innerHTML = `
+      <div class="menu-label">${esc(session.profile.name)}${session.profile.email ? ` · ${esc(session.profile.email)}` : ''}</div>
+      <div class="menu-label">${session.provider === 'guest' ? 'Guest profile (this device)' : `Signed in with ${esc(session.provider)}`}</div>
+      <hr />
+      <button data-act="customize">⚙&ensp;Customize</button>
+      <button data-act="switch">⇄&ensp;Switch account</button>
+      <button class="danger" data-act="logout">✕&ensp;Log out</button>`;
+    document.body.appendChild(menu);
+    const rect = anchor.getBoundingClientRect();
+    menu.style.top = `${rect.bottom + 6}px`;
+    menu.style.left = `${Math.max(8, rect.right - menu.offsetWidth)}px`;
+    openMenuEl = menu;
+    menu.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (!act) return;
+      closeMenu();
+      if (act === 'customize') { state.settingsOpen = true; renderSettings(); }
+      if (act === 'switch') showAuth();
+      if (act === 'logout') { session = null; clearSession(window.localStorage); renderProfile(); showAuth(); toast('Logged out'); }
+    });
+  }
+
+  function showAuth(errorMessage = '') {
+    const authRoot = $('#auth-root', root);
+    const googleOk = isProviderConfigured(AUTH_CONFIG, 'google');
+    const discordOk = isProviderConfigured(AUTH_CONFIG, 'discord');
+    authRoot.innerHTML = `
+      <div class="auth-screen">
+        <div class="auth-card" role="dialog" aria-modal="true" aria-label="Sign in to Beatnova">
+          <div class="brand"><img src="${logoUrl}" alt="" /><div class="wordmark">Beatnova</div></div>
+          <h1>Feel the beat.</h1>
+          <p class="auth-sub">Full songs, your playlists, your library — free and open source.</p>
+          ${errorMessage ? `<div class="auth-error">${esc(errorMessage)}</div>` : ''}
+          <button class="auth-btn" id="auth-google"><span class="g-mark">G</span> Continue with Google</button>
+          <button class="auth-btn discord" id="auth-discord"><span class="g-mark">◉</span> Continue with Discord</button>
+          <div class="auth-divider">or</div>
+          <input type="text" id="auth-guest-name" placeholder="Your name" maxlength="40" autocomplete="name" />
+          <button class="auth-btn" id="auth-guest" style="background:var(--glass-active);color:var(--text)">Continue as guest</button>
+          <p class="auth-note">${googleOk || discordOk
+            ? 'Sign-in only reads your name, avatar, and email. Nothing leaves this device except the provider consent itself.'
+            : 'Google/Discord sign-in needs your own OAuth client IDs (docs/auth.md). Guest works right now, fully.'}</p>
+        </div>
+      </div>`;
+    const startOAuth = (provider) => {
+      if (!isProviderConfigured(AUTH_CONFIG, provider)) {
+        showAuth(`${provider === 'google' ? 'Google' : 'Discord'} sign-in is not configured yet — add your client ID in .env (see docs/auth.md), or continue as guest.`);
+        return;
+      }
+      const stateValue = makeState();
+      sessionStorage.setItem('beatnova.oauth', JSON.stringify({ provider, state: stateValue }));
+      window.location.href = buildAuthUrl(provider, {
+        clientId: AUTH_CONFIG[provider].clientId,
+        redirectUri: `${window.location.origin}/`,
+        state: stateValue,
+      });
+    };
+    $('#auth-google', authRoot).onclick = () => startOAuth('google');
+    $('#auth-discord', authRoot).onclick = () => startOAuth('discord');
+    const guest = () => {
+      const name = $('#auth-guest-name', authRoot).value.trim();
+      session = saveSession(window.localStorage, { profile: makeGuestProfile(name), provider: 'guest' });
+      hideAuth(); renderProfile();
+      toast(`Welcome${name ? `, ${name}` : ''}`);
+    };
+    $('#auth-guest', authRoot).onclick = guest;
+    $('#auth-guest-name', authRoot).addEventListener('keydown', (e) => { if (e.key === 'Enter') guest(); });
+  }
+  function hideAuth() { $('#auth-root', root).innerHTML = ''; }
+
+  async function handleAuthCallback() {
+    const { accessToken, state: stateValue, error } = parseAuthCallback(window.location.hash);
+    if (!accessToken && !error) return false;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (error) { showAuth(`Sign-in failed: ${error}`); return true; }
+    let pending = null;
+    try { pending = JSON.parse(sessionStorage.getItem('beatnova.oauth') ?? 'null'); } catch { /* ignore */ }
+    sessionStorage.removeItem('beatnova.oauth');
+    if (!pending || pending.state !== stateValue) { showAuth('Sign-in state mismatch — please try again.'); return true; }
+    try {
+      const profile = await fetchProfile(pending.provider, accessToken);
+      session = saveSession(window.localStorage, { profile, provider: pending.provider, accessToken });
+      hideAuth(); renderProfile();
+      toast(`Welcome, ${profile.name}`);
+    } catch (err) {
+      showAuth(`Could not fetch your ${pending.provider} profile (${err.message}). Try again or continue as guest.`);
+    }
+    return true;
+  }
+
+  function renderSettings() {
+    settingsEl.classList.toggle('open', state.settingsOpen);
+    if (!state.settingsOpen) { settingsEl.innerHTML = ''; return; }
+    const seg = (key, options) => `<div class="seg">${options.map(([v, label]) =>
+      `<button data-setting="${key}" data-value="${v}" class="${String(settings[key]) === String(v) ? 'active' : ''}">${label}</button>`).join('')}</div>`;
+    settingsEl.innerHTML = `
+      <div class="queue-head" style="padding:0 0 4px"><h3>Customize</h3>
+        <button class="icon-btn" id="settings-close" title="Close">✕</button></div>
+      <div class="settings-group"><h4>Accent</h4>
+        <div class="accent-row">${Object.entries(ACCENTS).map(([name, a]) =>
+          `<button class="accent-swatch ${settings.accent === name ? 'active' : ''}" data-accent="${name}" title="${name}" style="background:${a.accent}"></button>`).join('')}</div>
+      </div>
+      <div class="settings-group"><h4>Theme</h4>${seg('theme', [['dark', 'Dark glass'], ['light', 'Light glass']])}</div>
+      <div class="settings-group"><h4>Density</h4>${seg('density', [['comfortable', 'Comfortable'], ['compact', 'Compact']])}</div>
+      <div class="settings-group"><h4>Glass</h4>
+        <div class="settings-row"><span>Transparency</span>
+          <input type="range" id="glass-range" min="0.4" max="0.95" step="0.01" value="${settings.glass}" aria-label="Glass opacity" /></div>
+        <div class="settings-row"><span>Collapse sidebar</span>
+          <input type="checkbox" id="sidebar-collapse" ${settings.sidebarCollapsed ? 'checked' : ''} style="accent-color:var(--accent);width:18px;height:18px" /></div>
+        <div class="settings-row"><span>YouTube Music provider</span>
+          <input type="checkbox" id="settings-ytm" ${isYtmEnabled() ? 'checked' : ''} style="accent-color:var(--accent);width:18px;height:18px" /></div>
+      </div>
+      <div class="settings-group"><h4>Account</h4>
+        <div class="settings-row"><span>${session ? esc(session.profile.name) : 'Not signed in'}</span>
+          <button class="btn" id="settings-account">${session ? 'Log out' : 'Sign in'}</button></div>
+      </div>`;
+    const update = (patch) => {
+      Object.assign(settings, patch);
+      saveSettings(window.localStorage, settings);
+      applySettings(settings, document.documentElement);
+      renderSettings();
+    };
+    $('#settings-close', settingsEl).onclick = () => { state.settingsOpen = false; renderSettings(); };
+    settingsEl.querySelectorAll('[data-accent]').forEach((b) => { b.onclick = () => update({ accent: b.dataset.accent }); });
+    settingsEl.querySelectorAll('[data-setting]').forEach((b) => { b.onclick = () => update({ [b.dataset.setting]: b.dataset.value }); });
+    const glass = $('#glass-range', settingsEl);
+    paintRange(glass);
+    glass.addEventListener('input', () => { settings.glass = Number(glass.value); applySettings(settings, document.documentElement); paintRange(glass); });
+    glass.addEventListener('change', () => saveSettings(window.localStorage, settings));
+    $('#sidebar-collapse', settingsEl).onchange = (e) => update({ sidebarCollapsed: e.target.checked });
+    $('#settings-ytm', settingsEl).onchange = (e) => {
+      setYtmEnabled(e.target.checked);
+      state.homeSections.clear(); state.trending = null;
+      toast(e.target.checked ? 'YouTube Music provider on' : 'YouTube Music provider off');
+      renderAll();
+    };
+    $('#settings-account', settingsEl).onclick = () => {
+      state.settingsOpen = false; renderSettings();
+      if (session) { session = null; clearSession(window.localStorage); renderProfile(); }
+      showAuth();
+    };
+  }
+
+  async function loadLyrics() {
+    const track = queue.current;
+    if (!track) { state.lyrics = null; renderRight(); return; }
+    if (state.lyrics?.trackId === track.id && state.lyrics.status !== 'error') { renderRight(); return; }
+    state.lyrics = { trackId: track.id, status: 'loading', synced: null, plain: null, source: null };
+    renderRight();
+    try {
+      let result = await fetchLrclibLyrics({ title: track.title, artist: track.artist, durationMs: track.durationMs }).catch(() => null);
+      if ((!result || (!result.synced && !result.plain)) && track.provider === 'ytmusic') {
+        const text = await youtubeMusicProvider.getLyricsText(track.id).catch(() => null);
+        if (text) result = { source: 'YouTube Music', synced: null, plain: text };
+      }
+      if (state.lyrics?.trackId !== track.id) return;
+      state.lyrics = result && (result.synced || result.plain)
+        ? { trackId: track.id, status: 'done', synced: result.synced, plain: result.plain, source: result.source === 'lrclib' ? 'LRCLIB' : result.source }
+        : { trackId: track.id, status: 'empty', synced: null, plain: null, source: null };
+    } catch {
+      if (state.lyrics?.trackId === track.id) state.lyrics = { trackId: track.id, status: 'error', synced: null, plain: null, source: null };
+    }
+    renderRight();
+  }
+
+  function highlightLyrics() {
+    if (!state.lyricsOpen || !state.lyrics?.synced) return;
+    const idx = activeLineIndex(state.lyrics.synced, audio.currentTime * 1000);
+    rightEl.querySelectorAll('.lyrics-line').forEach((el, i) => {
+      const active = i === idx;
+      if (active && !el.classList.contains('active')) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.toggle('active', active);
+    });
+  }
+
+  function renderRight() {
+    const layout = $('#layout', root);
+    layout.classList.toggle('has-right', state.lyricsOpen);
+    rightEl.hidden = !state.lyricsOpen;
+    if (!state.lyricsOpen) { rightEl.innerHTML = ''; return; }
+    const track = queue.current;
+    const lyr = state.lyrics;
+    let lyricsBody;
+    if (!track) lyricsBody = '<div class="lyrics-empty">Play a song to see its lyrics here.</div>';
+    else if (!lyr || lyr.status === 'loading') lyricsBody = '<div class="lyrics-empty">Finding lyrics…</div>';
+    else if (lyr.status === 'empty') lyricsBody = '<div class="lyrics-empty">No lyrics found for this track yet.</div>';
+    else if (lyr.status === 'error') lyricsBody = '<div class="lyrics-empty">Lyrics failed to load. <button class="play-all" id="lyrics-retry" style="color:var(--accent-text);font-weight:600">Retry</button></div>';
+    else if (lyr.synced) lyricsBody = lyr.synced.map((l) => `<div class="lyrics-line">${esc(l.text || '♪')}</div>`).join('');
+    else lyricsBody = `<div class="lyrics-plain">${esc(parsePlainLyrics(lyr.plain).join('\n'))}</div>`;
+    rightEl.innerHTML = `
+      <h3>Now playing</h3>
+      ${track ? `${track.artwork ? `<img class="np-art" src="${esc(track.artwork)}" alt="" />` : '<div class="np-art" style="display:grid;place-items:center;font-size:48px;color:var(--text-3)">B</div>'}
+        <div class="np-name">${esc(track.title)}</div>
+        <div class="np-by">${track.artistId ? `<button class="artist-link" id="np-artist">${esc(track.artist)}</button>` : esc(track.artist)}</div>` : '<div class="lyrics-empty">Nothing playing yet.</div>'}
+      <div class="lyrics">
+        <div class="lyrics-head"><h3 style="margin:0">Lyrics</h3>${lyr?.source ? `<span class="lyrics-source">${esc(lyr.source)}</span>` : ''}</div>
+        ${lyricsBody}
+      </div>`;
+    $('#np-artist', rightEl)?.addEventListener('click', () => goArtist(track.artistId));
+    $('#lyrics-retry', rightEl)?.addEventListener('click', () => { state.lyrics = null; loadLyrics(); });
+    highlightLyrics();
+  }
+
   function renderAll() {
     renderSidebar();
     renderView();
     renderPlayer();
     renderQueue();
+    renderProfile();
+    renderRight();
   }
 
   // ---------------- search ----------------
+  function mergeSearchSongs(merged, groupedSongs) {
+    const local = merged.filter((t) => t.provider === 'local');
+    const previews = merged.filter((t) => t.isPreview);
+    const seen = new Set([...local, ...groupedSongs].map((t) => t.id));
+    return [...local, ...groupedSongs, ...previews.filter((t) => !seen.has(t.id))];
+  }
   let searchTimer = null;
   let searchAbort = null;
   async function runSearch(query) {
     state.searchQuery = query;
     if (!query.trim()) {
       state.searchResults = [];
+      state.searchArtists = [];
+      state.searchAlbums = [];
       state.searchState = 'idle';
       if (state.view === 'search') renderView();
       return;
@@ -894,11 +1298,18 @@ export function startApp(root) {
     searchAbort?.abort();
     searchAbort = new AbortController();
     try {
-      const { tracks, errors } = await searchAll(query, { signal: searchAbort.signal });
+      const [{ tracks, errors }, grouped] = await Promise.all([
+        searchAll(query, { signal: searchAbort.signal }),
+        youtubeMusicProvider.searchGrouped(query).catch(() => ({ artists: [], albums: [], songs: [] })),
+      ]);
       if (state.searchQuery !== query) return;
-      state.searchResults = tracks;
+      // Grouped songs are the accurate catalog order; merged list keeps
+      // local files + preview fallback. Prefer grouped when present.
+      state.searchResults = grouped.songs?.length ? mergeSearchSongs(tracks, grouped.songs) : tracks;
+      state.searchArtists = grouped.artists ?? [];
+      state.searchAlbums = grouped.albums ?? [];
       state.searchErrors = errors;
-      state.searchState = tracks.length || !errors.length ? 'done' : 'error';
+      state.searchState = state.searchResults.length || state.searchArtists.length || !errors.length ? 'done' : 'error';
     } catch (err) {
       if (err?.name === 'AbortError') return;
       state.searchState = 'error';
@@ -932,7 +1343,7 @@ export function startApp(root) {
     }
   }
 
-  $('#add-files-btn', root).onclick = () => $('#file-input', root).click();
+  $('#settings-btn', root).onclick = () => { state.settingsOpen = !state.settingsOpen; renderSettings(); };
   $('#file-input', root).addEventListener('change', (e) => {
     addLocalFiles(e.target.files);
     e.target.value = '';
@@ -974,4 +1385,7 @@ export function startApp(root) {
   });
 
   renderAll();
+  handleAuthCallback().then((handled) => {
+    if (!handled && !session) showAuth();
+  });
 }

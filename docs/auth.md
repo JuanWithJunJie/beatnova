@@ -1,0 +1,68 @@
+# Beatnova sign-in (Google / Discord / guest)
+
+Beatnova works immediately with a **guest/local profile** — no account,
+no server, everything stored in your browser's localStorage.
+
+"Continue with Google" and "Continue with Discord" are real OAuth 2.0
+flows, but they need **your own OAuth app client IDs**. Beatnova ships
+no credentials and never will: a client ID belongs to whoever registers
+the app. Until you add yours, those buttons say so honestly instead of
+faking a login.
+
+## How it works
+
+1. Clicking Continue with Google/Discord sends you to that provider's
+   consent page (implicit flow, `response_type=token`).
+2. The provider redirects back to Beatnova with an access token in the
+   URL fragment. Beatnova reads it, immediately cleans the URL, and
+   fetches your public profile:
+   - Google: `https://www.googleapis.com/oauth2/v3/userinfo`
+     (scopes `openid email profile`)
+   - Discord: `https://discord.com/api/users/@me`
+     (scopes `identify email`)
+3. Your name/avatar/email + the token are stored locally
+   (`beatnova.session.v1`). Logout clears it. Nothing is sent to any
+   Beatnova server — there isn't one.
+
+## Setup (one time, ~5 minutes each)
+
+Copy `.env.example` to `.env` in the project root, fill in the IDs,
+restart `npm run dev`.
+
+### Google
+
+1. Go to <https://console.cloud.google.com/apis/credentials>.
+2. Create a project (or pick one) → **Create credentials → OAuth client ID**.
+3. Application type: **Web application**.
+4. Authorized JavaScript origins: `http://127.0.0.1:5173`
+   (and your deployed origin, if any).
+5. Authorized redirect URIs: `http://127.0.0.1:5173/`
+   (must match exactly, trailing slash included; add your deployed
+   URL the same way).
+6. Copy the **Client ID** into `.env` as `VITE_GOOGLE_CLIENT_ID=...`.
+   No client secret is needed for this flow — never put one in `.env`
+   files that ship to a browser.
+
+### Discord
+
+1. Go to <https://discord.com/developers/applications> → **New Application**.
+2. Open **OAuth2** in the left sidebar.
+3. Add redirect: `http://127.0.0.1:5173/`
+   (and your deployed URL, exact match).
+4. Copy the **Client ID** into `.env` as `VITE_DISCORD_CLIENT_ID=...`.
+
+### Desktop (Tauri)
+
+OAuth redirects need an http(s) URL the provider can send the browser
+back to. In the desktop app, sign in from the web build first, or use a
+guest profile; a native deep-link flow is future work. Guest profiles,
+playlists, likes, and settings all work fully offline in desktop.
+
+## Privacy notes
+
+- The access token lives in localStorage on your device only.
+- Beatnova requests the minimum scopes needed to show your name,
+  avatar, and email. It cannot post, message, or read your library on
+  either service.
+- Revoke anytime: Google Account → Security → Third-party access;
+  Discord → Settings → Authorized Apps.
