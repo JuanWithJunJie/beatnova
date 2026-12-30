@@ -10,7 +10,6 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   let loadedId = null; // track the audio element currently holds
   let loading = false;
   let retriedId = null;
-  let previewToastId = null;
   let gain = 1;
   let sleep = null; // null | 'track' | { until }
   let source = null; // { key, label } of what started the queue
@@ -28,17 +27,12 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   }
 
   async function resolve(track, forceRefresh) {
-    const full = await catalog.findFull(track).catch(() => null);
-    const wanted = full ? { ...track, full } : track;
-    try {
-      const url = await catalog.streamUrl(wanted, { forceRefresh });
-      if (url) return { url, full };
-    } catch (err) {
-      // The full version would not open: the preview is still playable.
-      if (!full || !track.streamUrl) throw err;
-    }
-    if (full && track.streamUrl) return { url: track.streamUrl, full: null };
-    throw new Error('Could not open that song.');
+    // Full songs only: catalog.streamUrl resolves the YouTube Music
+    // stream (bridging tracks saved by older versions by title+artist)
+    // or throws. There is no preview to fall back to.
+    const url = await catalog.streamUrl(track, { forceRefresh });
+    if (!url) throw new Error('Could not open that song.');
+    return { url };
   }
 
   /** Load the current queue entry and play it. */
@@ -58,14 +52,6 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       return;
     }
     if (token !== loadToken) return; // another song was picked meanwhile
-    const previewOnly = Boolean(track.isPreview && !resolved.full);
-    queue.patchCurrent({ full: resolved.full ?? undefined, previewOnly });
-    // Never silently play a 30-second preview under a full-length
-    // duration: say so once per track when the full version failed.
-    if (previewOnly && previewToastId !== track.id) {
-      previewToastId = track.id;
-      toast('Full version unavailable right now — playing the 30-second preview.');
-    }
     gain = getSettings().fade ? 0 : 1;
     applyVolume();
     audio.src = resolved.url;
@@ -200,8 +186,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     if (loadedId && Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
     const track = queue.current;
     if (!track) return 0;
-    if (track.previewOnly) return track.previewSeconds ?? 30;
-    return (track.full?.durationMs ?? track.durationMs ?? 0) / 1000;
+    return (track.durationMs ?? 0) / 1000;
   }
 
   function seek(seconds) {
@@ -276,7 +261,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   audio.addEventListener('error', () => {
     const track = queue.current;
     if (!track || !audio.getAttribute('src')) return;
-    const usesFull = track.provider === 'ytmusic' || track.full;
+    const usesFull = true; // every track is a full YouTube Music stream
     // Stream URLs expire: refetch once before giving up on the song.
     if (usesFull && retriedId !== track.id) {
       retriedId = track.id;

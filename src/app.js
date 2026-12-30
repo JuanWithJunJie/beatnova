@@ -326,7 +326,7 @@ export function startApp(root) {
     const mine = { id: track.id, status: 'loading' };
     ctx.state.lyrics = mine;
     paintLyrics();
-    const durationMs = track.full?.durationMs ?? track.durationMs;
+    const durationMs = track.durationMs;
     fetchLrclibLyrics({ title: track.title, artist: track.artist, durationMs })
       .catch(() => ({ failed: true }))
       .then(async (found) => {
@@ -351,8 +351,7 @@ export function startApp(root) {
   }
   function paintLyricLine() {
     const l = ctx.state.lyrics;
-    // Synced lyrics are timed to the full song, not to a preview clip.
-    if (!l?.synced || l.id !== queue.current?.id || queue.current.previewOnly) return;
+    if (!l?.synced || l.id !== queue.current?.id) return;
     const index = activeLineIndex(l.synced, player.position() * 1000 + 200);
     if (index === lyricLine) return;
     lyricLine = index;
