@@ -92,6 +92,34 @@ decides how (or whether) this provider works:
 | Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; previews + local files |
 | Node (`npm run test:live`) | Direct fetch | ✅ if the IP isn't bot-blocked |
 
+Stream resolution follows the Metrolist/InnerTubeX behavior model
+(implemented from documented behavior and public client definitions —
+no GPL code copied):
+
+1. **visitorData first.** One `/sw.js_data` request, persisted
+   (localStorage / memory in Node), sent in `context.client.visitorData`
+   and `X-Goog-Visitor-Id` on every `/player` request. Without it many
+   tracks answer `LOGIN_REQUIRED`.
+2. **Tokenless clients first.** Direct `/player` POSTs as `VISIONOS`
+   (full adaptive audio, no n-signature, no PO token), then
+   `IOS_PRODUCER` (only muxed itag 18, ~96 kbps AAC, but needs no
+   token/session), then the music client with deciphering, then
+   iOS/Android, with `ANDROID_VR` last — YouTube now wants a PO token
+   for it, so its URLs resolve and then 403 at the CDN.
+3. **Probe before play.** A `/player` OK does not mean the URL is
+   served; every candidate is checked with an open-ended Range probe
+   (dev mode via the `/yt-media` proxy route, audio itself unproxied)
+   and refused URLs fall through to the next client. If the whole
+   chain is session-refused (`LOGIN_REQUIRED` / CDN 403), the visitor
+   session is replaced once and the chain retries.
+4. Per-client attempts log to the console as `[Beatnova/YTM] CLIENT: …`
+   and `npm run test:live` prints the winning client.
+
+Sources: yt-dlp's public `INNERTUBE_CLIENTS` definitions
+(https://github.com/yt-dlp/yt-dlp/commit/7940e14e3fdda9b6030053bc5800060e0e416ce1
+for `IOS_PRODUCER`), youtubei.js 18.3 `Constants.CLIENTS` for
+`VISIONOS`, and Metrolist/InnerTubeX's documented client behavior.
+
 Reality checks, verified 2026-12-30: from a datacenter IP, YouTube
 answers Innertube search with **HTTP 403 (bot check)** — expect the same
 on some VPNs. YouTube may demand a PO token or login at any time, and

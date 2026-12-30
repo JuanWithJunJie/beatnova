@@ -20,6 +20,7 @@
 // This provider is isolated so it can be disabled or removed cleanly.
 
 const ENABLED_KEY = 'beatnova.ytm.enabled';
+const VISITOR_KEY = 'beatnova.ytm.visitorData';
 const SEARCH_CACHE_MS = 5 * 60 * 1000;
 const STREAM_CACHE_MS = 30 * 60 * 1000; // stream URLs expire; stay conservative
 
@@ -173,6 +174,14 @@ export function routeDevProxyUrl(url) {
   return `${prefix}${parsed.pathname}${parsed.search}`;
 }
 
+/** Dev-only probe route for googlevideo (audio itself is never proxied). */
+export function routeMediaProbeUrl(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return null; }
+  if (!/(^|\.)googlevideo\.com$/.test(parsed.hostname)) return null;
+  return `/yt-media/${parsed.hostname}${parsed.pathname}${parsed.search}`;
+}
+
 // Headers browsers refuse to let fetch() set. youtubei.js sets several
 // (Cookie + User-Agent + Referer on /sw.js_data, User-Agent on the
 // player script); in Node they go out as-is, in the browser they would
@@ -230,13 +239,22 @@ export async function evaluatePlayerScript(data) {
 }
 
 let innertubePromise = null;
-async function getInnertube(mode, { fresh = false } = {}) {
+async function getInnertube(mode, { fresh = false, visitorData = null } = {}) {
   if (fresh) innertubePromise = null;
   if (!innertubePromise) {
     innertubePromise = (async () => {
       const { Innertube, Platform } = await import('youtubei.js');
       Platform.shim.eval = evaluatePlayerScript;
-      return Innertube.create({ fetch: await makeFetch(mode), lang: 'en' });
+      const yt = await Innertube.create({
+        fetch: await makeFetch(mode),
+        lang: 'en',
+        ...(visitorData ? { visitor_data: visitorData } : {}),
+      });
+      // Persist the session's real visitorData (Metrolist/InnerTubeX
+      // treat it as load-bearing: without it /player answers
+      // LOGIN_REQUIRED for many tracks).
+      storeVisitorData(yt.session?.context?.client?.visitorData);
+      return yt;
     })();
     // Don't cache a rejected session forever.
     innertubePromise.catch(() => { innertubePromise = null; });
@@ -261,6 +279,235 @@ function assertPlayable(info) {
   if (status && status !== 'OK') {
     throw new Error(info.playability_status?.reason || `Playability: ${status}`);
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Metrolist-style stream resolution (behavior reference only; no GPL code).
+//
+// What Metrolist/InnerTubeX and similar players do, and what we now match:
+// 1. visitorData is load-bearing. Fetch it once from /sw.js_data, persist
+//    it, and send it in context.client.visitorData + X-Goog-Visitor-Id on
+//    every /player request. Without it many tracks answer LOGIN_REQUIRED.
+// 2. Lead with tokenless clients that never emit an n-signature, so no
+//    player-script deciphering is needed at all: VISIONOS first (full
+//    adaptive audio), IOS_PRODUCER as backup (only muxed itag 18, 360p
+//    MP4 with ~96 kbps AAC, but needs no PO token/session). ANDROID_VR
+//    dropped to last: YouTube now wants a PO token for it, so its URLs
+//    resolve fine and then 403 at the CDN.
+// 3. A /player "OK" does not mean the URL plays (PO-token / bad-session
+//    buckets 403 at googlevideo, sometimes after ~1 MB). Probe every
+//    candidate URL with an open-ended Range request before handing it to
+//    <audio>; on 403 fall through to the next client, and if the whole
+//    chain is refused, replace the visitor session once and retry.
+// Client definitions: VISIONOS from youtubei.js 18.3 Constants.CLIENTS;
+// IOS_PRODUCER (absent from youtubei.js) from yt-dlp's public
+// INNERTUBE_CLIENTS definition:
+// https://github.com/yt-dlp/yt-dlp/commit/7940e14e3fdda9b6030053bc5800060e0e416ce1
+// ---------------------------------------------------------------------------
+
+export const STREAM_CLIENT_ORDER = [
+  'VISIONOS', 'IOS_PRODUCER', 'WEB_REMIX', 'iOS', 'ANDROID', 'ANDROID_VR',
+];
+
+const DIRECT_CLIENTS = {
+  VISIONOS: {
+    clientName: 'VISIONOS', clientVersion: '1.02', clientId: '101',
+    deviceMake: 'Apple', deviceModel: 'RealityDevice17,1',
+    osName: 'visionOS', osVersion: '26.5.23O471',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  },
+  IOS_PRODUCER: {
+    clientName: 'IOS_PRODUCER', clientVersion: '0.147.945', clientId: '92',
+    deviceMake: 'Apple', deviceModel: 'iPhone16,2',
+    osName: 'iPhone', osVersion: '18.3.2.22D82',
+    userAgent: 'com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+  },
+};
+
+let memoryVisitorData = null;
+
+export function loadVisitorData(storage = globalThis.localStorage) {
+  try {
+    return storage?.getItem(VISITOR_KEY) || memoryVisitorData;
+  } catch {
+    return memoryVisitorData;
+  }
+}
+
+export function storeVisitorData(value, storage = globalThis.localStorage) {
+  if (!value || typeof value !== 'string') return;
+  memoryVisitorData = value;
+  try { storage?.setItem(VISITOR_KEY, value); } catch { /* memory only */ }
+}
+
+export function clearVisitorData(storage = globalThis.localStorage) {
+  memoryVisitorData = null;
+  try { storage?.removeItem(VISITOR_KEY); } catch { /* ignore */ }
+}
+
+/** Extract visitorData (device_info[13]) from a /sw.js_data body. */
+export function parseSwJsVisitorData(text) {
+  if (!text?.startsWith(")]}'")) return null;
+  try {
+    const data = JSON.parse(text.substring(5));
+    const deviceInfo = data?.[0]?.[2]?.[0]?.[0];
+    return typeof deviceInfo?.[13] === 'string' ? deviceInfo[13] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchVisitorData(fetchImpl) {
+  const res = await withTimeout(fetchImpl('https://www.youtube.com/sw.js_data', {
+    headers: {
+      Accept: '*/*',
+      'Accept-Language': 'en-US',
+      Referer: 'https://www.youtube.com/sw.js',
+      'User-Agent': DIRECT_CLIENTS.VISIONOS.userAgent,
+    },
+  }), 20000, 'YouTube visitor session');
+  if (!res.ok) throw new Error(`visitor session HTTP ${res.status}`);
+  const visitorData = parseSwJsVisitorData(await res.text());
+  if (!visitorData) throw new Error('visitor session missing visitorData');
+  storeVisitorData(visitorData);
+  return visitorData;
+}
+
+async function ensureVisitorData(fetchImpl, { refresh = false } = {}) {
+  if (!refresh) {
+    const stored = loadVisitorData();
+    if (stored) return stored;
+  } else {
+    clearVisitorData();
+  }
+  return fetchVisitorData(fetchImpl);
+}
+
+/** Direct InnerTube /player request for a tokenless client. Exported for tests. */
+export function buildPlayerRequest(clientName, videoId, visitorData) {
+  const client = DIRECT_CLIENTS[clientName];
+  if (!client) throw new Error(`Unknown direct client ${clientName}`);
+  return {
+    url: 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+    init: {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': client.clientId,
+        'X-YouTube-Client-Version': client.clientVersion,
+        ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}),
+        'User-Agent': client.userAgent,
+        Origin: 'https://www.youtube.com',
+        Referer: 'https://www.youtube.com/',
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: client.clientName,
+            clientVersion: client.clientVersion,
+            deviceMake: client.deviceMake,
+            deviceModel: client.deviceModel,
+            osName: client.osName,
+            osVersion: client.osVersion,
+            userAgent: client.userAgent,
+            hl: 'en',
+            gl: 'US',
+            ...(visitorData ? { visitorData } : {}),
+          },
+        },
+        videoId,
+        playbackContext: {
+          contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS' },
+        },
+        racyCheckOk: true,
+        contentCheckOk: true,
+      }),
+    },
+  };
+}
+
+/**
+ * Pick a direct-URL audio format from a raw /player response. Ciphered
+ * formats are skipped (tokenless clients should not emit them); muxed
+ * formats (IOS_PRODUCER itag 18) are accepted as the backup they are.
+ * Exported for tests.
+ */
+export function pickDirectAudioFormat(playerResponse) {
+  const status = playerResponse?.playabilityStatus?.status;
+  if (status && status !== 'OK') {
+    const reason = playerResponse.playabilityStatus.reason || status;
+    const err = new Error(`${status}: ${reason}`);
+    err.playabilityStatus = status;
+    throw err;
+  }
+  const streaming = playerResponse?.streamingData ?? {};
+  const formats = [...(streaming.adaptiveFormats ?? []), ...(streaming.formats ?? [])]
+    .filter((f) => f?.url && !f.signatureCipher && !f.cipher);
+  const audioOnly = formats.filter((f) => /^audio\//.test(f.mimeType ?? ''));
+  const pool = audioOnly.length ? audioOnly : formats;
+  pool.sort((a, b) => (b.bitrate ?? b.averageBitrate ?? 0) - (a.bitrate ?? a.averageBitrate ?? 0));
+  const format = pool[0];
+  if (!format) throw new Error('No direct audio format in player response');
+  return {
+    url: format.url,
+    itag: format.itag ?? null,
+    mimeType: format.mimeType ?? null,
+    bitrate: format.bitrate ?? format.averageBitrate ?? null,
+    muxed: audioOnly.length === 0,
+  };
+}
+
+/**
+ * Probe a googlevideo URL before handing it to <audio>. Open-ended
+ * Range (bytes=0-): short ranges can pass even in a PO-token-blocked
+ * session that 403s the rest of the file. Body is cancelled as soon as
+ * headers land, so this stays cheap. Exported for tests.
+ */
+export async function probeStreamUrl(url, { fetchImpl, mode } = {}) {
+  const target = mode === 'dev-proxy' ? routeMediaProbeUrl(url) ?? url : url;
+  const doFetch = mode === 'dev-proxy' ? fetch : (fetchImpl ?? fetch);
+  const res = await withTimeout(doFetch(target, {
+    headers: { Range: 'bytes=0-' },
+  }), 20000, 'Stream probe');
+  try { await res.body?.cancel?.(); } catch { /* already closed */ }
+  if (res.status === 200 || res.status === 206) return { ok: true, status: res.status };
+  return { ok: false, status: res.status };
+}
+
+/**
+ * Run stream candidates in order, probing each resolved URL and falling
+ * through on failure. Candidates: [{ client, resolve(): {url, ...} }].
+ * Exported for tests with mocked resolvers/probes.
+ */
+export async function resolveStreamCandidates(candidates, probe) {
+  const failures = [];
+  for (const { client, resolve } of candidates) {
+    try {
+      const result = await resolve();
+      if (!result?.url) throw new Error('No playable audio format returned');
+      const verdict = await probe(result.url);
+      if (!verdict.ok) {
+        const err = new Error(`CDN probe HTTP ${verdict.status} (URL resolved but not served — PO token / bad session)`);
+        err.probeStatus = verdict.status;
+        throw err;
+      }
+      console.info(`[Beatnova/YTM] ${client}: OK${result.itag ? ` itag ${result.itag}` : ''}${result.muxed ? ' (muxed)' : ''}, probe ${verdict.status}`);
+      return { ...result, client };
+    } catch (err) {
+      console.info(`[Beatnova/YTM] ${client}: failed — ${err?.message ?? err}`);
+      failures.push({ client, error: err });
+    }
+  }
+  const summary = failures.map((f) => `${f.client}: ${f.error?.message ?? f.error}`).join(' | ');
+  const err = new Error(`All stream clients failed (${summary})`);
+  err.failures = failures;
+  err.loginRequired = failures.some((f) => f.error?.playabilityStatus === 'LOGIN_REQUIRED'
+    || /LOGIN_REQUIRED|sign in to confirm/i.test(String(f.error?.message ?? '')));
+  err.probeRefused = failures.some((f) => f.error?.probeStatus === 403);
+  err.definitive = failures.length > 0 && failures.every((f) =>
+    ['UNPLAYABLE', 'ERROR'].includes(f.error?.playabilityStatus));
+  throw err;
 }
 
 export const youtubeMusicProvider = {
@@ -297,62 +544,109 @@ export const youtubeMusicProvider = {
     return this.search(seed, { limit, signal });
   },
 
+  // Set by getStreamUrl: { client, itag, muxed } of the winning client,
+  // so scripts/ytm-live.mjs (and curious users) can see which path played.
+  lastResolution: null,
+
   async getStreamUrl(track, { forceRefresh = false } = {}) {
     const videoId = String(track.id).replace(/^ytmusic:/, '');
     const cached = streamCache.get(videoId);
-    if (!forceRefresh && cached && Date.now() - cached.at < STREAM_CACHE_MS) return cached.url;
+    if (!forceRefresh && cached && Date.now() - cached.at < STREAM_CACHE_MS) {
+      this.lastResolution = cached.resolution ?? null;
+      return cached.url;
+    }
     const { available, mode, reason } = ytmAvailability();
     if (!available) throw new YtmUnavailableError(reason);
+    const fetchImpl = await makeFetch(mode);
+    const probe = (url) => probeStreamUrl(url, { fetchImpl, mode });
 
-    // Browser decipher can throw inside YouTube's extracted player script
-    // (observed: TypeError reading 'M_ID', v0.3.0 screenshot) even though
-    // the same code works in Node. So: try music client + decipher first
-    // (Node-proven), then clients that return direct format URLs with no
-    // signature cipher to decipher, then the raw format URL as last resort.
-    const attempts = [
-      async (yt) => {
-        const info = await withTimeout(yt.music.getInfo(videoId), 20000, 'YouTube Music track lookup');
-        assertPlayable(info);
-        const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-        try {
-          return await format.decipher(yt.session.player);
-        } catch (err) {
-          if (format.url) return format.url; // untransformed n may throttle, still plays
-          throw err;
-        }
+    const buildCandidates = (visitorData) => [
+      // Tokenless, n-signature-free clients first (Metrolist order).
+      ...Object.keys(DIRECT_CLIENTS).map((client) => ({
+        client,
+        resolve: async () => {
+          const { url, init } = buildPlayerRequest(client, videoId, visitorData);
+          const res = await withTimeout(fetchImpl(url, init), 20000, `${client} player request`);
+          if (!res.ok) throw new Error(`${client} player HTTP ${res.status}`);
+          return pickDirectAudioFormat(await res.json());
+        },
+      })),
+      // Music client + decipher (Node-proven; browser decipher can throw
+      // inside YouTube's player script, hence not first anymore).
+      {
+        client: 'WEB_REMIX',
+        resolve: async () => {
+          const yt = await withTimeout(
+            getInnertube(mode, { visitorData }), 20000, 'YouTube Music connection');
+          const info = await withTimeout(yt.music.getInfo(videoId), 20000, 'YouTube Music track lookup');
+          assertPlayable(info);
+          const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+          try {
+            return { url: await format.decipher(yt.session.player), itag: format.itag ?? null };
+          } catch (err) {
+            if (format.url) return { url: format.url, itag: format.itag ?? null };
+            throw err;
+          }
+        },
       },
-      ...['ANDROID_VR', 'IOS', 'ANDROID'].map((client) => async (yt) => {
-        const info = await withTimeout(
-          yt.getBasicInfo(videoId, { client }), 20000, `YouTube Music track lookup (${client})`);
-        assertPlayable(info);
-        const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-        if (format.url && !format.signature_cipher && !format.cipher) return format.url;
-        try {
-          return await format.decipher(yt.session.player);
-        } catch (err) {
-          if (format.url) return format.url;
-          throw err;
-        }
-      }),
+      // Remaining youtubei.js clients; ANDROID_VR last (PO-token CDN 403s
+      // are caught by the probe and fall through).
+      ...['IOS', 'ANDROID', 'ANDROID_VR'].map((client) => ({
+        client,
+        resolve: async () => {
+          const yt = await withTimeout(
+            getInnertube(mode, { visitorData }), 20000, 'YouTube Music connection');
+          const info = await withTimeout(
+            yt.getBasicInfo(videoId, { client }), 20000, `YouTube Music track lookup (${client})`);
+          assertPlayable(info);
+          const format = info.chooseFormat({ type: 'audio', quality: 'best' });
+          if (format.url && !format.signature_cipher && !format.cipher) {
+            return { url: format.url, itag: format.itag ?? null };
+          }
+          try {
+            return { url: await format.decipher(yt.session.player), itag: format.itag ?? null };
+          } catch (err) {
+            if (format.url) return { url: format.url, itag: format.itag ?? null };
+            throw err;
+          }
+        },
+      })),
     ];
-    let lastErr;
-    for (const fresh of [false, true]) { // one retry with a fresh session
-      let yt;
+
+    let visitorData = null;
+    try {
+      visitorData = await ensureVisitorData(fetchImpl);
+    } catch (err) {
+      console.info(`[Beatnova/YTM] visitor session: failed — ${err?.message ?? err} (continuing without)`);
+    }
+
+    for (let round = 0; round < 2; round++) {
       try {
-        yt = await withTimeout(getInnertube(mode, { fresh }), 20000, 'YouTube Music connection');
-      } catch (err) { lastErr = err; continue; }
-      for (const attempt of attempts) {
-        try {
-          const url = await attempt(yt);
-          if (!url) throw new Error('No playable audio format returned');
-          streamCache.set(videoId, { at: Date.now(), url });
-          return url;
-        } catch (err) {
-          lastErr = err;
-          streamCache.delete(videoId);
+        const result = await resolveStreamCandidates(buildCandidates(visitorData), probe);
+        const resolution = { client: result.client, itag: result.itag ?? null, muxed: !!result.muxed };
+        streamCache.set(videoId, { at: Date.now(), url: result.url, resolution });
+        this.lastResolution = resolution;
+        return result.url;
+      } catch (err) {
+        streamCache.delete(videoId);
+        // Bad-session bucket: LOGIN_REQUIRED or CDN-refused URLs. Replace
+        // the visitor session once and retry the whole chain (a cached bad
+        // visitorData otherwise breaks playback permanently). Definitive
+        // UNPLAYABLE/ERROR answers don't get a second round.
+        const sessionProblem = err.loginRequired || err.probeRefused;
+        if (round === 0 && sessionProblem && !err.definitive) {
+          console.info('[Beatnova/YTM] session refused — refreshing visitorData and retrying once');
+          try {
+            visitorData = await ensureVisitorData(fetchImpl, { refresh: true });
+            await getInnertube(mode, { fresh: true, visitorData }).catch(() => null);
+            continue;
+          } catch (refreshErr) {
+            console.info(`[Beatnova/YTM] visitor refresh failed — ${refreshErr?.message ?? refreshErr}`);
+          }
         }
+        throw new Error(classifyYtmError(err));
       }
     }
-    throw new Error(classifyYtmError(lastErr));
+    throw new Error(classifyYtmError(new Error('stream resolution exhausted')));
   },
 };

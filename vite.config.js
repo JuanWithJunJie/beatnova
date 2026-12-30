@@ -29,6 +29,55 @@ function ytmDevProxy() {
     name: 'beatnova-ytm-dev-proxy',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        // Media probe: /yt-media/<googlevideo-host>/<path> forwards a
+        // Range request so the provider can check a stream URL is
+        // actually served (PO-token sessions resolve, then CDN 403)
+        // before handing it to <audio>. Audio playback itself is never
+        // proxied. Response is streamed and aborted with the client,
+        // so an open-ended probe range never downloads the song.
+        if (req.url?.startsWith('/yt-media/')) {
+          const rest = req.url.slice('/yt-media/'.length);
+          const slash = rest.indexOf('/');
+          const host = slash === -1 ? rest : rest.slice(0, slash);
+          if (!/(^|\.)googlevideo\.com$/.test(host)) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ error: 'yt-media: googlevideo hosts only' }));
+          }
+          const controller = new AbortController();
+          req.on('close', () => controller.abort());
+          try {
+            const upstream = await fetch(`https://${host}${slash === -1 ? '/' : rest.slice(slash)}`, {
+              method: req.method,
+              headers: {
+                ...(req.headers.range ? { Range: req.headers.range } : {}),
+                'User-Agent': req.headers['user-agent'] ?? 'Beatnova dev proxy',
+              },
+              redirect: 'follow',
+              signal: controller.signal,
+            });
+            res.statusCode = upstream.status;
+            for (const name of ['content-type', 'content-range', 'content-length', 'accept-ranges']) {
+              const value = upstream.headers.get(name);
+              if (value) res.setHeader(name, value);
+            }
+            if (!upstream.body) return res.end();
+            const reader = upstream.body.getReader();
+            req.on('close', () => reader.cancel().catch(() => {}));
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!res.write(Buffer.from(value))) {
+                await new Promise((resolve) => res.once('drain', resolve));
+              }
+            }
+            return res.end();
+          } catch (err) {
+            if (res.headersSent) return res.end();
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({ error: `Beatnova media probe failed: ${err.message}` }));
+          }
+        }
         const route = routes.find(
           ([prefix]) => req.url === prefix || req.url?.startsWith(`${prefix}/`),
         );

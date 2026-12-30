@@ -184,3 +184,123 @@ test('dev proxy routing is by host (player id regression)', () => {
   assert.equal(routeDevProxyUrl('https://itunes.apple.com/search?term=x'), null);
   assert.equal(routeDevProxyUrl('not a url'), null);
 });
+
+import {
+  STREAM_CLIENT_ORDER,
+  buildPlayerRequest,
+  pickDirectAudioFormat,
+  parseSwJsVisitorData,
+  loadVisitorData,
+  storeVisitorData,
+  clearVisitorData,
+  probeStreamUrl,
+  resolveStreamCandidates,
+  routeMediaProbeUrl,
+} from '../src/providers/youtube-music.js';
+
+test('stream client order is Metrolist-style: tokenless first, ANDROID_VR last', () => {
+  assert.deepEqual(STREAM_CLIENT_ORDER.slice(0, 2), ['VISIONOS', 'IOS_PRODUCER']);
+  assert.equal(STREAM_CLIENT_ORDER.at(-1), 'ANDROID_VR');
+  assert.ok(STREAM_CLIENT_ORDER.indexOf('WEB_REMIX') > STREAM_CLIENT_ORDER.indexOf('IOS_PRODUCER'));
+});
+
+test('direct player request carries visitorData in context + header', () => {
+  const { url, init } = buildPlayerRequest('IOS_PRODUCER', 'abc123', 'VISITOR_XYZ');
+  assert.match(url, /youtubei\/v1\/player/);
+  assert.equal(init.headers['X-YouTube-Client-Name'], '92');
+  assert.equal(init.headers['X-Goog-Visitor-Id'], 'VISITOR_XYZ');
+  const body = JSON.parse(init.body);
+  assert.equal(body.videoId, 'abc123');
+  assert.equal(body.context.client.clientName, 'IOS_PRODUCER');
+  assert.equal(body.context.client.visitorData, 'VISITOR_XYZ');
+  const vision = buildPlayerRequest('VISIONOS', 'abc123', null);
+  assert.equal(vision.init.headers['X-YouTube-Client-Name'], '101');
+  assert.equal('X-Goog-Visitor-Id' in vision.init.headers, false);
+});
+
+test('pickDirectAudioFormat: best direct audio, cipher skipped, muxed backup', () => {
+  const picked = pickDirectAudioFormat({
+    playabilityStatus: { status: 'OK' },
+    streamingData: {
+      adaptiveFormats: [
+        { itag: 140, mimeType: 'audio/mp4', bitrate: 128000, url: 'https://gv/140' },
+        { itag: 251, mimeType: 'audio/webm', bitrate: 160000, signatureCipher: 's=...' },
+        { itag: 249, mimeType: 'audio/webm', bitrate: 50000, url: 'https://gv/249' },
+      ],
+      formats: [{ itag: 18, mimeType: 'video/mp4', bitrate: 500000, url: 'https://gv/18' }],
+    },
+  });
+  assert.equal(picked.itag, 140);
+  assert.equal(picked.muxed, false);
+  const muxed = pickDirectAudioFormat({
+    playabilityStatus: { status: 'OK' },
+    streamingData: { formats: [{ itag: 18, mimeType: 'video/mp4', bitrate: 500000, url: 'https://gv/18' }] },
+  });
+  assert.equal(muxed.itag, 18);
+  assert.equal(muxed.muxed, true);
+  assert.throws(
+    () => pickDirectAudioFormat({ playabilityStatus: { status: 'LOGIN_REQUIRED', reason: 'Sign in' } }),
+    (err) => err.playabilityStatus === 'LOGIN_REQUIRED',
+  );
+});
+
+test('visitorData persists via storage, clears, parses sw.js_data shape', () => {
+  const map = new Map();
+  const storage = {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, v),
+    removeItem: (k) => map.delete(k),
+  };
+  clearVisitorData(storage);
+  storeVisitorData('VISITOR_ABC', storage);
+  assert.equal(loadVisitorData(storage), 'VISITOR_ABC');
+  clearVisitorData(storage);
+  assert.equal(loadVisitorData(storage), null);
+  const deviceInfo = Array(20).fill(null);
+  deviceInfo[13] = 'VISITOR_FROM_SW';
+  const body = ")]}'\n" + JSON.stringify([[null, null, [[[deviceInfo], 'key']]]]);
+  // data[0][2] is ytcfg; ytcfg[0][0] is device_info in youtubei.js parsing.
+  const body2 = ")]}'\n" + JSON.stringify([[null, null, [[deviceInfo], 'key']]]);
+  assert.equal(parseSwJsVisitorData(body2), 'VISITOR_FROM_SW');
+  assert.equal(parseSwJsVisitorData('nope'), null);
+  assert.equal(parseSwJsVisitorData(body), null);
+});
+
+test('probe uses open-ended range and reports CDN refusal', async () => {
+  let seenRange;
+  const okFetch = async (url, init) => {
+    seenRange = init.headers.Range;
+    return { status: 206, body: { cancel: async () => {} } };
+  };
+  assert.deepEqual(await probeStreamUrl('https://rr1.googlevideo.com/v', { fetchImpl: okFetch, mode: 'node' }),
+    { ok: true, status: 206 });
+  assert.equal(seenRange, 'bytes=0-');
+  const refused = await probeStreamUrl('https://rr1.googlevideo.com/v', {
+    fetchImpl: async () => ({ status: 403, body: { cancel: async () => {} } }),
+    mode: 'node',
+  });
+  assert.deepEqual(refused, { ok: false, status: 403 });
+  assert.equal(routeMediaProbeUrl('https://rr1---sn.googlevideo.com/videoplayback?x=1'),
+    '/yt-media/rr1---sn.googlevideo.com/videoplayback?x=1');
+  assert.equal(routeMediaProbeUrl('https://evil.example.com/videoplayback'), null);
+});
+
+test('candidate chain falls through on probe 403, flags session problems', async () => {
+  const candidates = [
+    { client: 'VISIONOS', resolve: async () => ({ url: 'https://gv/dead', itag: 140 }) },
+    { client: 'IOS_PRODUCER', resolve: async () => ({ url: 'https://gv/live', itag: 18, muxed: true }) },
+  ];
+  const probe = async (url) => url.endsWith('dead') ? { ok: false, status: 403 } : { ok: true, status: 206 };
+  const result = await resolveStreamCandidates(candidates, probe);
+  assert.equal(result.client, 'IOS_PRODUCER');
+  await assert.rejects(
+    resolveStreamCandidates(candidates, async () => ({ ok: false, status: 403 })),
+    (err) => err.probeRefused === true && /VISIONOS/.test(err.message),
+  );
+  await assert.rejects(
+    resolveStreamCandidates([
+      { client: 'VISIONOS', resolve: async () => { const e = new Error('LOGIN_REQUIRED: Sign in'); e.playabilityStatus = 'LOGIN_REQUIRED'; throw e; } },
+    ], probe),
+    (err) => err.loginRequired === true,
+  );
+});
