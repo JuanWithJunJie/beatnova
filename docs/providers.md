@@ -88,7 +88,7 @@ decides how (or whether) this provider works:
 | Runtime | How it connects | Full songs? |
 |---|---|---|
 | Tauri desktop | `@tauri-apps/plugin-http` fetch from Rust (scoped to YouTube hosts in `src-tauri/capabilities/default.json`) | ✅ intended path |
-| Web dev (`npm run dev`) | Vite proxies `/ytm-proxy` + `/yt-player` (see `vite.config.js`) | ✅ for development |
+| Web dev (`npm run dev`) | Vite dev proxy routes by host: `www.youtube.com` → `/yt-player`, `music.youtube.com` → `/ytm-proxy` (see `vite.config.js`) | ✅ for development |
 | Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; previews + local files |
 | Node (`npm run test:live`) | Direct fetch | ✅ if the IP isn't bot-blocked |
 

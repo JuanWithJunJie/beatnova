@@ -6,6 +6,7 @@ import {
   ytmAvailability,
   YtmUnavailableError,
   evaluatePlayerScript,
+  routeDevProxyUrl,
 } from '../src/providers/youtube-music.js';
 import { mergeTracks, searchAll, providers, getProvider } from '../src/providers/index.js';
 
@@ -148,4 +149,38 @@ test('evaluator shim runs extracted player script and returns {sig, n}', async (
   `;
   const result = await evaluatePlayerScript({ output, exported: ['nsigFunction'] });
   assert.deepEqual(result, { sig: '987zyx', n: '321cba' });
+});
+
+test('dev proxy routing is by host (player id regression)', () => {
+  // youtubei.js Player.create: player id from www /iframe_api — the
+  // old path-based routing sent this to music.youtube.com and the
+  // browser failed with "Failed to get player id".
+  assert.equal(routeDevProxyUrl('https://www.youtube.com/iframe_api'), '/yt-player/iframe_api');
+  assert.equal(
+    routeDevProxyUrl('https://www.youtube.com/s/player/abc123/player_es6.vflset/en_US/base.js'),
+    '/yt-player/s/player/abc123/player_es6.vflset/en_US/base.js',
+  );
+  // Session + Innertube API also live on www, query string preserved.
+  assert.equal(routeDevProxyUrl('https://www.youtube.com/sw.js_data'), '/yt-player/sw.js_data');
+  assert.equal(
+    routeDevProxyUrl('https://www.youtube.com/youtubei/v1/search?prettyPrint=false&alt=json'),
+    '/yt-player/youtubei/v1/search?prettyPrint=false&alt=json',
+  );
+  assert.equal(
+    routeDevProxyUrl('https://music.youtube.com/youtubei/v1/search?alt=json'),
+    '/ytm-proxy/youtubei/v1/search?alt=json',
+  );
+  assert.equal(
+    routeDevProxyUrl('https://youtubei.googleapis.com/youtubei/v1/search'),
+    '/yt-api/youtubei/v1/search',
+  );
+  assert.equal(
+    routeDevProxyUrl('https://suggestqueries-clients6.youtube.com/complete/search?q=x'),
+    '/yt-suggest/complete/search?q=x',
+  );
+  // Media/artwork hosts play via <audio>/<img> — never proxied.
+  assert.equal(routeDevProxyUrl('https://rr4---sn-x.googlevideo.com/videoplayback?n=1'), null);
+  assert.equal(routeDevProxyUrl('https://i.ytimg.com/vi/abc/big.jpg'), null);
+  assert.equal(routeDevProxyUrl('https://itunes.apple.com/search?term=x'), null);
+  assert.equal(routeDevProxyUrl('not a url'), null);
 });

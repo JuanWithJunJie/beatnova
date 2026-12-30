@@ -1,6 +1,6 @@
 [package]
 name = "beatnova"
-version = "0.2.1"
+version = "0.2.2"
 description = "Beatnova — a free, open-source music player"
 authors = ["zyx"]
 edition = "2021"

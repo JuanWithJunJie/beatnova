@@ -137,23 +137,76 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
   return tracks;
 }
 
+/**
+ * Route a YouTube URL to its Vite dev proxy by HOST (see vite.config.js).
+ * Returns the same-origin proxy path, or null if no proxy applies.
+ * Exported for unit tests.
+ *
+ * Host routing matters: youtubei.js 18.3 fetches almost everything from
+ * www.youtube.com — /sw.js_data and /youtubei/v1/config (session),
+ * /iframe_api (player id) and /s/player/.../base.js (Player.create),
+ * and /youtubei/v1/... for search/getInfo (HTTPClient PRODUCTION_1).
+ * Only music.youtube.com URLs belong on /ytm-proxy. Routing by path
+ * (the old /s/player check) sent /iframe_api to music.youtube.com,
+ * which 404s there: "Failed to get player id" in the browser while
+ * Node test:live passed. googlevideo/ytimg are deliberately NOT
+ * proxied: audio plays via <audio> and artwork via <img>, neither
+ * needs CORS, and proxying would break range streaming.
+ */
+export function routeDevProxyUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  let prefix = null;
+  if (host === 'music.youtube.com') prefix = '/ytm-proxy';
+  else if (host === 'suggestqueries-clients6.youtube.com') prefix = '/yt-suggest';
+  else if (host === 'youtubei.googleapis.com') prefix = '/yt-api';
+  else if (host === 'youtube.com' || host.endsWith('.youtube.com')) prefix = '/yt-player';
+  if (!prefix) return null;
+  return `${prefix}${parsed.pathname}${parsed.search}`;
+}
+
+// Headers browsers refuse to let fetch() set. youtubei.js sets several
+// (Cookie + User-Agent + Referer on /sw.js_data, User-Agent on the
+// player script); in Node they go out as-is, in the browser they would
+// be silently stripped. Tunnel them to the dev proxy under x-proxy-*
+// names; vite.config.js restores them on the upstream request.
+const FORBIDDEN_HEADERS = ['cookie', 'user-agent', 'origin', 'referer'];
+
 async function makeFetch(mode) {
   if (mode === 'tauri') {
     const { fetch: tauriFetch } = await import('@tauri-apps/plugin-http');
     return tauriFetch;
   }
   if (mode === 'dev-proxy') {
-    // Rewrite YouTube hosts to the Vite dev proxies (see vite.config.js).
-    return (input, init) => {
-      const url = typeof input === 'string' ? input : input?.url ?? String(input);
-      try {
-        const parsed = new URL(url);
-        if (/(^|\.)youtube\.com$/.test(parsed.hostname)) {
-          const prefix = parsed.pathname.startsWith('/s/player') ? '/yt-player' : '/ytm-proxy';
-          return fetch(`${prefix}${parsed.pathname}${parsed.search}`, init);
+    return async (input, init) => {
+      const url = typeof input === 'string' || input instanceof URL
+        ? String(input)
+        : input?.url ?? String(input);
+      const proxied = routeDevProxyUrl(url);
+      if (!proxied) return fetch(input, init);
+      // HTTPClient passes a Request object plus an init without method;
+      // rewriting to a string URL must carry method/body/headers over
+      // from the Request or POSTs become body-less GETs.
+      const headers = new Headers(init?.headers ?? input?.headers ?? undefined);
+      for (const name of FORBIDDEN_HEADERS) {
+        const value = headers.get(name);
+        if (value) {
+          headers.set(`x-proxy-${name}`, value);
+          headers.delete(name);
         }
-      } catch { /* fall through to plain fetch */ }
-      return fetch(input, init);
+      }
+      const { credentials: _dropped, ...restInit } = init ?? {};
+      const method = init?.method ?? input?.method ?? 'GET';
+      let body = init?.body ?? undefined;
+      if (body === undefined && input?.clone && !['GET', 'HEAD'].includes(method)) {
+        body = await input.clone().text().catch(() => undefined) || undefined;
+      }
+      return fetch(proxied, { ...restInit, method, headers, body });
     };
   }
   return (...args) => fetch(...args);
