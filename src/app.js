@@ -12,6 +12,9 @@ import { itunesProvider } from './providers/itunes.js';
 import { youtubeMusicProvider, isYtmEnabled, setYtmEnabled } from './providers/youtube-music.js';
 import { localProvider, searchAll, getProvider } from './providers/index.js';
 import logoUrl from '../assets/logo.svg';
+import { icon } from './ui/icons.js';
+import { paletteFromImage, FALLBACK_PALETTE } from './ui/cover-colors.js';
+import { createVisualizer, BAR_COUNT } from './ui/visualizer.js';
 
 const HOME_SECTIONS = [
   { title: 'Moroccan & Arabic', seed: 'Saad Lamjarred Moroccan' },
@@ -65,26 +68,31 @@ export function startApp(root) {
   };
 
   root.innerHTML = `
-    <div class="layout" id="layout">
-      <header class="topbar">
-        <div class="brand"><img src="${logoUrl}" alt="Beatnova logo" /><div class="wordmark">Beatnova</div></div>
-        <label class="search-box">
-          <span>⌕</span>
-          <input id="search-input" type="search" placeholder="What do you want to play?" autocomplete="off" />
-        </label>
-        <div class="topbar-actions">
-          <button class="icon-btn" id="settings-btn" title="Customize">⚙</button>
-          <button class="profile-chip" id="profile-chip" title="Profile"></button>
-        </div>
-        <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" multiple hidden />
-      </header>
-      <aside class="sidebar" id="sidebar"></aside>
-      <main class="main" id="main"><div class="main-inner" id="view"></div></main>
-      <aside class="right-panel" id="right-panel" hidden></aside>
-      <footer class="player" id="player"></footer>
+    <div class="blobs" aria-hidden="true">
+      <div class="blob-layer blob-layer-a">${'<i class="blob"></i>'.repeat(4)}</div>
+      <div class="blob-layer blob-layer-b">${'<i class="blob"></i>'.repeat(4)}</div>
     </div>
-    <aside class="queue-drawer" id="queue-drawer" aria-label="Play queue"></aside>
-    <aside class="settings-panel" id="settings-panel" aria-label="Customize Beatnova"></aside>
+    <div class="layout" id="layout">
+      <aside class="sidebar glass" id="sidebar"></aside>
+      <div class="content-col">
+        <header class="topbar glass">
+          <label class="search-box">
+            ${icon('search', 20)}
+            <input id="search-input" type="search" placeholder="What do you want to play?" autocomplete="off" aria-label="Search" />
+          </label>
+          <div class="topbar-actions">
+            <button class="icon-btn" id="settings-btn" title="Customize" aria-label="Customize">${icon('sliders')}</button>
+            <button class="profile-chip" id="profile-chip" title="Profile" aria-label="Profile"></button>
+          </div>
+          <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" multiple hidden />
+        </header>
+        <main class="main glass" id="main"><div class="main-inner" id="view"></div></main>
+      </div>
+      <aside class="right-panel glass" id="right-panel" hidden></aside>
+      <footer class="player glass" id="player"></footer>
+    </div>
+    <aside class="queue-drawer glass" id="queue-drawer" aria-label="Play queue"></aside>
+    <aside class="settings-panel glass" id="settings-panel" aria-label="Customize Beatnova"></aside>
     <div class="drag-overlay" id="drag-overlay"><div class="inner">Drop audio files<small>Files stay on this device.</small></div></div>
     <div class="toasts" id="toasts"></div>
     <div id="auth-root"></div>
@@ -117,7 +125,7 @@ export function startApp(root) {
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'modal-backdrop';
     backdrop.innerHTML = `
-      <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal glass" role="dialog" aria-modal="true">
         <h3>${esc(title)}</h3>
         ${body ? `<p>${esc(body)}</p>` : ''}
         ${inputValue !== null ? `<label class="field-label">Name</label><input type="text" id="modal-input" value="${esc(inputValue)}" maxlength="80" placeholder="Playlist name" />` : ''}
@@ -155,23 +163,23 @@ export function startApp(root) {
   function trackMenu(anchorBtn, track, { playlistId = null } = {}) {
     closeMenu();
     const menu = document.createElement('div');
-    menu.className = 'menu';
+    menu.className = 'menu glass';
     const playlistItems = store.playlists.length
-      ? store.playlists.map((p) => `<button data-pl="${p.id}">♫&ensp;${esc(p.name)}</button>`).join('')
+      ? store.playlists.map((p) => `<button data-pl="${p.id}">${icon('music', 19)}${esc(p.name)}</button>`).join('')
       : '<div class="menu-label">No playlists yet</div>';
     menu.innerHTML = `
-      <button data-act="play">▶&ensp;Play now</button>
-      <button data-act="next">⏭&ensp;Play next</button>
-      <button data-act="queue">＋&ensp;Add to queue</button>
-      <button data-act="like">${store.isLiked(track.id) ? '♥&ensp;Remove from Liked' : '♡&ensp;Add to Liked'}</button>
-      ${track.artistId ? `<button data-act="artist">◉&ensp;Go to artist</button>` : ''}
-      ${track.albumId ? `<button data-act="album">◎&ensp;Go to album</button>` : ''}
+      <button data-act="play">${icon('play', 19)}Play now</button>
+      <button data-act="next">${icon('next', 19)}Play next</button>
+      <button data-act="queue">${icon('plus', 19)}Add to queue</button>
+      <button data-act="like">${icon('heart', 19)}${store.isLiked(track.id) ? 'Remove from Liked' : 'Add to Liked'}</button>
+      ${track.artistId ? `<button data-act="artist">${icon('user', 19)}Go to artist</button>` : ''}
+      ${track.albumId ? `<button data-act="album">${icon('disc', 19)}Go to album</button>` : ''}
       <hr />
       <div class="menu-label">Add to playlist</div>
       ${playlistItems}
-      <button data-act="new-playlist">＋&ensp;New playlist…</button>
-      ${playlistId ? `<hr /><button class="danger" data-act="remove-from-playlist">✕&ensp;Remove from this playlist</button>` : ''}
-      ${track.provider === 'local' && localProvider.byId.has(track.id) ? `<button class="danger" data-act="remove-local">✕&ensp;Remove file from Beatnova</button>` : ''}
+      <button data-act="new-playlist">${icon('plus', 19)}New playlist</button>
+      ${playlistId ? `<hr /><button class="danger" data-act="remove-from-playlist">${icon('x', 19)}Remove from this playlist</button>` : ''}
+      ${track.provider === 'local' && localProvider.byId.has(track.id) ? `<button class="danger" data-act="remove-local">${icon('x', 19)}Remove file from Beatnova</button>` : ''}
     `;
     document.body.appendChild(menu);
     const rect = anchorBtn.getBoundingClientRect();
@@ -233,6 +241,7 @@ export function startApp(root) {
       go('local');
       return;
     }
+    updateBlobs(track);
     const provider = getProvider(track.provider) ?? itunesProvider;
     let url;
     try {
@@ -316,8 +325,8 @@ export function startApp(root) {
     navigator.mediaSession.setActionHandler('previoustrack', () => prevTrack());
   }
 
-  audio.addEventListener('play', () => { state.isPlaying = true; renderPlayer(); markPlayingRows(); });
-  audio.addEventListener('pause', () => { state.isPlaying = false; renderPlayer(); markPlayingRows(); });
+  audio.addEventListener('play', () => { state.isPlaying = true; renderPlayer(); markPlayingRows(); updateHero(); updateBlobs(queue.current); visualizer.start(); });
+  audio.addEventListener('pause', () => { state.isPlaying = false; renderPlayer(); markPlayingRows(); updateHero(); visualizer.stop(); });
   audio.addEventListener('ended', () => nextTrack(true));
   let streamRetriedId = null;
   audio.addEventListener('error', async () => {
@@ -378,6 +387,126 @@ export function startApp(root) {
     });
   }
 
+  // ---------------- hero, blobs, visualizer ----------------
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const visualizer = createVisualizer({
+    audio,
+    reducedMotion,
+    getBars: () => [...viewEl.querySelectorAll('.ring-bar i')],
+    getTitle: () => viewEl.querySelector('.hero-title'),
+  });
+  let blobLayer = 'a';
+  let blobTrackId = null;
+  async function updateBlobs(track) {
+    const key = track?.id ?? 'none';
+    if (key === blobTrackId) return;
+    blobTrackId = key;
+    const palette = track?.artwork ? await paletteFromImage(track.artwork) : [...FALLBACK_PALETTE];
+    if (blobTrackId !== key) return; // song changed again mid-load
+    const next = blobLayer === 'a' ? 'b' : 'a';
+    root.querySelectorAll(`.blob-layer-${next} .blob`).forEach((blob, i) => {
+      blob.style.background = `radial-gradient(circle at 35% 35%, ${palette[i % palette.length]}, transparent 68%)`;
+    });
+    root.querySelector(`.blob-layer-${next}`)?.classList.add('show');
+    root.querySelector(`.blob-layer-${blobLayer}`)?.classList.remove('show');
+    blobLayer = next;
+  }
+  root.querySelector('.blob-layer-a')?.classList.add('show');
+  root.querySelectorAll('.blob-layer-a .blob').forEach((blob, i) => {
+    blob.style.background = `radial-gradient(circle at 35% 35%, ${FALLBACK_PALETTE[i]}, transparent 68%)`;
+  });
+
+  function heroTrack() {
+    return queue.current ?? store.recents.find((t) => !t.needsReAdd) ?? null;
+  }
+  function heroHtml() {
+    const track = heroTrack();
+    const isCurrent = track && queue.current?.id === track.id;
+    const bars = Array.from({ length: BAR_COUNT }, (_, i) =>
+      `<span class="ring-bar" style="transform:rotate(${(i / BAR_COUNT) * 360}deg)"><i></i></span>`).join('');
+    return `
+    <section class="hero glass" aria-label="Now playing">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">${isCurrent ? 'Now playing' : track ? 'Jump back in' : 'Beatnova'}</div>
+        <h1 class="hero-title" data-hero-title>${track ? esc(track.title) : 'Pick a song'}</h1>
+        <div class="hero-artist">${track ? esc(track.artist) : 'Full songs, your library, your glass.'}${track ? ` ${badges(track)}` : ''}</div>
+        <div class="hero-actions">
+          <button class="btn btn-primary hero-play" data-hero-play aria-label="${isCurrent && state.isPlaying ? 'Pause' : 'Play'}">
+            ${icon(isCurrent && state.isPlaying ? 'pause' : 'play', 20)}<span>${isCurrent && state.isPlaying ? 'Pause' : 'Play'}</span>
+          </button>
+          ${track?.artistId ? `<button class="btn" data-hero-artist>${icon('user', 18)} Artist</button>` : ''}
+        </div>
+      </div>
+      <div class="vinyl-wrap ${isCurrent && state.isPlaying ? 'spinning' : ''}" aria-hidden="true">
+        <div class="ring-bars">${bars}</div>
+        <div class="vinyl">
+          ${track?.artwork ? `<img class="vinyl-cover" src="${esc(track.artwork)}" alt="" />` : `<div class="vinyl-cover vinyl-cover-empty">${icon('music', 44)}</div>`}
+          <span class="vinyl-hole"></span>
+        </div>
+      </div>
+    </section>`;
+  }
+  let lastHeroTrackId = null;
+  function bindHero() {
+    const track = heroTrack();
+    viewEl.querySelector('[data-hero-play]')?.addEventListener('click', () => {
+      if (!track) { toast('Pick a song first.'); return; }
+      if (queue.current?.id === track.id) togglePlay();
+      else playTracks([track], 0);
+    });
+    viewEl.querySelector('[data-hero-artist]')?.addEventListener('click', () => goArtist(track.artistId));
+    // Title slides up out of a blur when the song changes.
+    const titleEl = viewEl.querySelector('[data-hero-title]');
+    if (titleEl && track?.id !== lastHeroTrackId) {
+      lastHeroTrackId = track?.id ?? null;
+      if (!reducedMotion) {
+        titleEl.classList.remove('title-in');
+        void titleEl.offsetWidth;
+        titleEl.classList.add('title-in');
+      }
+    }
+    visualizer.refresh();
+  }
+  // Patch hero in place on play/pause/track change without rebuilding home.
+  function updateHero() {
+    const hero = viewEl.querySelector('.hero');
+    if (!hero || state.view !== 'home') return;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = heroHtml().trim();
+    hero.replaceWith(tpl.content.firstElementChild);
+    bindHero();
+  }
+
+  // Panel mouse light + cover tilt: pointer-tracked CSS vars, rAF-throttled.
+  let pointerRaf = null;
+  document.addEventListener('pointermove', (e) => {
+    if (reducedMotion || pointerRaf != null) return;
+    pointerRaf = requestAnimationFrame(() => {
+      pointerRaf = null;
+      const panel = e.target.closest?.('.glass');
+      if (panel) {
+        const r = panel.getBoundingClientRect();
+        panel.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`);
+        panel.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
+      }
+      const tilt = e.target.closest?.('.card .art, .artist-tile img, .album-art-lg');
+      viewEl.querySelectorAll('.tilting').forEach((el) => {
+        if (el !== tilt) { el.classList.remove('tilting'); el.style.transform = ''; }
+      });
+      if (tilt) {
+        const r = tilt.getBoundingClientRect();
+        const rx = ((e.clientY - r.top) / r.height - 0.5) * -10;
+        const ry = ((e.clientX - r.left) / r.width - 0.5) * 10;
+        tilt.classList.add('tilting');
+        tilt.style.transform = `perspective(700px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(1.03)`;
+      }
+    });
+  }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) visualizer.stop();
+    else visualizer.refresh();
+  });
+
   // ---------------- shared track UI ----------------
   function badges(track) {
     if (track.needsReAdd) return '<span class="badge badge-readd">Re-add file</span>';
@@ -400,16 +529,16 @@ export function startApp(root) {
       <div class="track-row ${isCurrent ? 'playing' : ''}" data-track-id="${esc(track.id)}" data-index="${index}">
         <div class="thumb-wrap">
           ${artHtml(track)}
-          <button class="row-play" data-row-play title="Play">${isCurrent && state.isPlaying ? '❚❚' : '▶'}</button>
+          <button class="row-play" data-row-play title="${isCurrent && state.isPlaying ? 'Pause' : 'Play'}" aria-label="${isCurrent && state.isPlaying ? 'Pause' : 'Play'} ${esc(track.title)}">${icon(isCurrent && state.isPlaying ? 'pause' : 'play', 20)}</button>
         </div>
         <div class="track-meta">
-          <div class="track-title"><span>${esc(track.title)}</span>${badges(track)}${isCurrent && state.isPlaying ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</div>
+          <div class="track-title"><span>${esc(track.title)}</span>${badges(track)}${isCurrent && state.isPlaying ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}</div>
           <div class="track-artist">${track.artistId ? `<button class="artist-link" data-row-artist>${esc(track.artist)}</button>` : esc(track.artist)}</div>
         </div>
         ${showAlbum ? `<div class="track-album">${esc(track.album ?? '')}</div>` : '<div></div>'}
         <div class="track-duration">${track.isPreview ? '0:30' : fmtTime(track.durationMs)}</div>
-        <div class="like-cell"><button class="icon-btn ${liked ? 'liked' : ''}" data-row-like title="${liked ? 'Remove from Liked' : 'Add to Liked'}">${liked ? '♥' : '♡'}</button></div>
-        <div><button class="icon-btn" data-row-menu title="More actions">⋯</button></div>
+        <div class="like-cell"><button class="icon-btn ${liked ? 'liked' : ''}" data-row-like title="${liked ? 'Remove from Liked' : 'Add to Liked'}" aria-label="${liked ? 'Remove from Liked' : 'Add to Liked'}">${icon('heart', 20)}</button></div>
+        <div><button class="icon-btn" data-row-menu title="More actions" aria-label="More actions for ${esc(track.title)}">${icon('more', 20)}</button></div>
       </div>`;
   }
 
@@ -440,7 +569,7 @@ export function startApp(root) {
     return `
       <button class="card ${isCurrent ? 'playing' : ''}" data-track-id="${esc(track.id)}" data-card-index="${index}">
         ${artHtml(track, 'art')}
-        <span class="card-play">${isCurrent && state.isPlaying ? '❚❚' : '▶'}</span>
+        <span class="card-play">${icon(isCurrent && state.isPlaying ? 'pause' : 'play', 18)}</span>
         <div class="card-title">${esc(track.title)}</div>
         <div class="card-artist">${esc(track.artist)} ${track.isPreview ? '· 30s preview' : ''}</div>
       </button>`;
@@ -459,7 +588,7 @@ export function startApp(root) {
   function emptyState(big, title, body, buttonLabel = '', action = '') {
     return `
       <div class="empty-state">
-        <div class="big">${big}</div>
+        <div class="big">${icon(big, 40)}</div>
         <h3>${esc(title)}</h3>
         <p>${esc(body)}</p>
         ${buttonLabel ? `<button class="btn btn-primary" data-empty-action="${action}">${esc(buttonLabel)}</button>` : ''}
@@ -492,30 +621,31 @@ export function startApp(root) {
 
   function renderSidebar() {
     const nav = [
-      ['home', '⌂', 'Home'],
-      ['search', '⌕', 'Search'],
-      ['trending', '↗', 'Trending'],
-      ['liked', '♥', 'Liked Songs', store.liked.size],
-      ['local', '▤', 'Local Files', localProvider.tracks.length],
+      ['home', 'home', 'Home'],
+      ['search', 'search', 'Search'],
+      ['trending', 'trending', 'Trending'],
+      ['liked', 'heart', 'Liked Songs', store.liked.size],
+      ['local', 'folder', 'Local Files', localProvider.tracks.length],
     ];
     sidebarEl.innerHTML = `
-      ${nav.map(([view, icon, label, count]) => `
+      <div class="brand"><img src="${logoUrl}" alt="Beatnova logo" /><div class="wordmark">Beatnova</div></div>
+      ${nav.map(([view, iconName, label, count]) => `
         <button class="nav-item ${state.view === view ? 'active' : ''}" data-nav="${view}">
-          <span class="nav-icon">${icon}</span><span class="nav-label">${label}</span>
+          <span class="nav-icon">${icon(iconName, 21)}</span><span class="nav-label">${label}</span>
           ${count ? `<span class="nav-count">${count}</span>` : ''}
         </button>`).join('')}
       <div class="sidebar-heading"><span class="sh-label">Your Library</span>
-        <button id="new-playlist-btn" title="Create playlist">＋</button>
+        <button id="new-playlist-btn" title="Create playlist" aria-label="Create playlist">${icon('plus', 20)}</button>
       </div>
       ${store.playlists.length
         ? store.playlists.map((p) => `
           <button class="playlist-link ${state.view === 'playlist' && state.playlistId === p.id ? 'active' : ''}" data-playlist="${p.id}">
-            ${playlistArtwork(p) ? `<img class="pl-dot" src="${esc(playlistArtwork(p))}" alt="" style="object-fit:cover" />` : '<span class="pl-dot">♫</span>'}<span class="pl-name">${esc(p.name)}</span>
+            ${playlistArtwork(p) ? `<img class="pl-dot" src="${esc(playlistArtwork(p))}" alt="" style="object-fit:cover" />` : `<span class="pl-dot">${icon('music', 16)}</span>`}<span class="pl-name">${esc(p.name)}</span>
             <span class="nav-count">${p.tracks.length}</span>
           </button>`).join('')
-        : '<div class="sidebar-empty">No playlists yet.<br />Hit ＋ to make your first.</div>'}
+        : '<div class="sidebar-empty">No playlists yet.<br />Use the plus button to make your first.</div>'}
       ${store.followedArtistList().length ? `<div class="sidebar-heading"><span class="sh-label">Following</span></div>
-      ${store.followedArtistList().map((a) => `<button class="playlist-link" data-followed="${esc(a.id)}">${a.artwork ? `<img class="pl-dot" src="${esc(a.artwork)}" alt="" style="object-fit:cover;border-radius:999px" />` : '<span class="pl-dot">◉</span>'}<span class="pl-name">${esc(a.name)}</span></button>`).join('')}` : ''}
+      ${store.followedArtistList().map((a) => `<button class="playlist-link" data-followed="${esc(a.id)}">${a.artwork ? `<img class="pl-dot" src="${esc(a.artwork)}" alt="" style="object-fit:cover;border-radius:999px" />` : `<span class="pl-dot">${icon('user', 16)}</span>`}<span class="pl-name">${esc(a.name)}</span></button>`).join('')}` : ''}
       <div class="sidebar-foot">
         <span class="foot-text">Free and open source.</span>
         <label class="ytm-toggle">
@@ -576,42 +706,66 @@ export function startApp(root) {
       (state.homeFilter === 'chill' && sec.title === 'Chill') ||
       (state.homeFilter === 'music' && sec.title !== 'Chill'));
     const quick = (recents.length ? recents : (Array.isArray(state.homeSections.get(HOME_SECTIONS[0].title)) ? state.homeSections.get(HOME_SECTIONS[0].title) : [])).slice(0, 8);
+    const shelfTracks = recents.length ? recents
+      : (Array.isArray(state.homeSections.get(HOME_SECTIONS[0].title)) ? state.homeSections.get(HOME_SECTIONS[0].title) : []);
+    const listSection = visibleSections.find((sec) => Array.isArray(state.homeSections.get(sec.title)) && state.homeSections.get(sec.title).length);
+    const listTracks = listSection ? state.homeSections.get(listSection.title).slice(0, 8) : [];
     viewEl.innerHTML = `
+      ${heroHtml()}
+      <label class="search-box home-search">
+        ${icon('search', 20)}
+        <input id="home-search-input" type="search" placeholder="Search artists, albums, songs" autocomplete="off" aria-label="Search" />
+      </label>
       <div class="chips">${filters.map(([f,label]) => `<button class="chip ${state.homeFilter===f?'active':''}" data-home-filter="${f}">${label}</button>`).join('')}</div>
       ${quick.length ? `<div class="quick-grid" data-quick>${quick.map((t,i) => `<button class="quick-pick" data-quick-index="${i}">${artHtml(t)}<span>${esc(t.title)} — ${esc(t.artist)}</span></button>`).join('')}</div>` : ''}
-      ${recents.length ? `
+      ${shelfTracks.length ? `
         <section class="section">
-          <div class="section-head"><h2>Recently played</h2>
-            <button class="play-all" data-play-recents>▶ Play all</button></div>
-          <div class="card-row" data-recents>${recents.map((t, i) => cardHtml(t, i)).join('')}</div>
+          <div class="section-head"><h2>${recents.length ? 'Recently played' : esc(HOME_SECTIONS[0].title)}</h2>
+            <button class="play-all" data-play-recents>${icon('play', 16)} Play all</button></div>
+          <div class="shelf" data-recents>${shelfTracks.map((t, i) => cardHtml(t, i)).join('')}</div>
+        </section>` : ''}
+      ${listTracks.length ? `
+        <section class="section">
+          <div class="section-head"><h2>${esc(listSection.title)}</h2>
+            <button class="play-all" data-play-home-list>${icon('play', 16)} Play all</button></div>
+          <div class="track-list" data-home-list>${listTracks.map((t, i) => trackRow(t, i, listTracks)).join('')}</div>
         </section>` : ''}
       ${visibleSections.map((section) => {
         const data = state.homeSections.get(section.title);
         let body;
         if (!data || data === 'loading') {
-          body = `<div class="skeleton-row">${'<div class="skeleton"></div>'.repeat(5)}</div>`;
+          body = `<div class="skeleton-row shelf-skeleton">${'<div class="skeleton"></div>'.repeat(5)}</div>`;
         } else if (data === 'error') {
           body = `<div class="loading-note">Couldn't load this row — check your connection.
             <button class="play-all" data-retry="${esc(section.title)}">Retry</button></div>`;
         } else if (!data.length) {
           body = '<div class="loading-note">Nothing here right now.</div>';
         } else {
-          body = `<div class="card-row" data-section="${esc(section.title)}">${data.map((t, i) => cardHtml(t, i)).join('')}</div>`;
+          body = `<div class="shelf" data-section="${esc(section.title)}">${data.map((t, i) => cardHtml(t, i)).join('')}</div>`;
         }
         return `
           <section class="section">
             <div class="section-head"><h2>${esc(section.title)}</h2>
-              ${Array.isArray(data) && data.length ? `<button class="play-all" data-play-section="${esc(section.title)}">▶ Play all</button>` : ''}
+              ${Array.isArray(data) && data.length ? `<button class="play-all" data-play-section="${esc(section.title)}">${icon('play', 16)} Play all</button>` : ''}
             </div>
             ${body}
           </section>`;
       }).join('')}`;
 
+    bindHero();
+    const homeSearch = $('#home-search-input', viewEl);
+    homeSearch?.addEventListener('input', () => {
+      searchInput.value = homeSearch.value;
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const homeList = $('[data-home-list]', viewEl);
+    if (homeList && listTracks.length) bindTrackList(homeList, listTracks);
+    $('[data-play-home-list]', viewEl)?.addEventListener('click', () => playTracks(listTracks, 0));
     viewEl.querySelectorAll('[data-home-filter]').forEach((b) => { b.onclick = () => { state.homeFilter = b.dataset.homeFilter; renderView(); }; });
     viewEl.querySelectorAll('[data-quick-index]').forEach((b) => { b.onclick = () => playTracks(quick, Number(b.dataset.quickIndex)); });
-    if (recents.length) {
-      bindCards($('[data-recents]', viewEl), recents);
-      $('[data-play-recents]', viewEl).onclick = () => playTracks(recents, 0);
+    if (shelfTracks.length) {
+      bindCards($('[data-recents]', viewEl), shelfTracks);
+      $('[data-play-recents]', viewEl).onclick = () => playTracks(shelfTracks, 0);
     }
     HOME_SECTIONS.forEach((section) => {
       const data = state.homeSections.get(section.title);
@@ -633,19 +787,19 @@ export function startApp(root) {
     const chips = [['all','All'],['songs','Songs'],['artists','Artists'],['albums','Albums']];
     let body;
     if (!state.searchQuery.trim()) {
-      body = emptyState('⌕', 'Search', 'Artists, albums, songs, and your local files. Search a rapper by name to open their page.');
+      body = emptyState('search', 'Search', 'Artists, albums, songs, and your local files. Search a rapper by name to open their page.');
     } else if (state.searchState === 'loading') {
       body = `<div class="skeleton-list" aria-label="Searching">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`;
     } else if (state.searchState === 'error') {
-      body = emptyState('⌕', 'Search failed', 'The catalog provider did not answer. Check your connection and try again.', 'Try again', 'retry-search');
+      body = emptyState('search', 'Search failed', 'The catalog provider did not answer. Check your connection and try again.', 'Try again', 'retry-search');
     } else if (!state.searchResults.length && !state.searchArtists.length && !state.searchAlbums.length) {
-      body = emptyState('⌕', `No results for “${state.searchQuery}”`, 'Try another spelling.');
+      body = emptyState('search', `No results for “${state.searchQuery}”`, 'Try another spelling.');
     } else {
       const f = state.searchFilter;
       const top = state.searchArtists[0];
       body = `
       ${f === 'all' && top ? `<div class="top-result">
-          ${top.artwork ? `<img src="${esc(top.artwork)}" alt="" />` : '<div class="art-placeholder" style="width:96px;height:96px;border-radius:999px">◉</div>'}
+          ${top.artwork ? `<img src="${esc(top.artwork)}" alt="" />` : `<div class="art-placeholder" style="width:96px;height:96px;border-radius:999px">${icon('user', 40)}</div>`}
           <div><div class="badge badge-ytm">Top result · Artist</div><h2>${esc(top.name)}</h2>
           <div class="hero-sub">${top.subscribers ? esc(top.subscribers) : 'Artist'}</div>
           <button class="btn btn-primary" data-open-artist="${esc(top.id)}">Open artist page</button></div>
@@ -654,7 +808,7 @@ export function startApp(root) {
         <section class="section"><div class="section-head"><h2>Artists</h2></div>
         <div class="result-artists">${state.searchArtists.map((a) => `
           <button class="artist-tile" data-open-artist="${esc(a.id)}">
-            ${a.artwork ? `<img src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◉</div>'}
+            ${a.artwork ? `<img src="${esc(a.artwork)}" alt="" loading="lazy" />` : `<div class="art-placeholder">${icon('user', 40)}</div>`}
             <div class="card-title">${esc(a.name)}</div><div class="card-artist">Artist${a.subscribers ? ` · ${esc(a.subscribers)}` : ''}</div>
           </button>`).join('')}</div></section>` : ''}
       ${(f === 'all' || f === 'songs') && state.searchResults.length ? `
@@ -662,9 +816,9 @@ export function startApp(root) {
         <div class="track-list" data-search-list>${state.searchResults.map((t, i) => trackRow(t, i, state.searchResults)).join('')}</div></section>` : ''}
       ${(f === 'all' || f === 'albums') && state.searchAlbums.length ? `
         <section class="section"><div class="section-head"><h2>Albums</h2></div>
-        <div class="card-row">${state.searchAlbums.map((a) => `
+        <div class="shelf">${state.searchAlbums.map((a) => `
           <button class="card" data-open-album="${esc(a.id)}">
-            ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◎</div>'}
+            ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : `<div class="art-placeholder">${icon('disc', 40)}</div>`}
             <div class="card-title">${esc(a.name)}</div><div class="card-artist">${esc(a.artist ?? '')}${a.year ? ` · ${esc(a.year)}` : ''}</div>
           </button>`).join('')}</div></section>` : ''}`;
     }
@@ -689,11 +843,11 @@ export function startApp(root) {
     }
     let body;
     if (state.trending === 'loading') body = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(8)}</div>`;
-    else if (state.trending?.error) body = emptyState('↗', 'Trending unavailable', state.trending.error, 'Try again', 'retry-trending');
-    else if (!state.trending?.length) body = emptyState('↗', 'Nothing trending', 'Check back later.');
+    else if (state.trending?.error) body = emptyState('trending', 'Trending unavailable', state.trending.error, 'Try again', 'retry-trending');
+    else if (!state.trending?.length) body = emptyState('trending', 'Nothing trending', 'Check back later.');
     else body = state.trending.map((sec, si) => `
       <section class="section"><div class="section-head"><h2>${esc(sec.title)}</h2>
-        <button class="play-all" data-play-trending="${si}">▶ Play all</button></div>
+        <button class="play-all" data-play-trending="${si}">${icon('play', 16)} Play all</button></div>
         <div class="track-list" data-trending-list="${si}">${sec.tracks.slice(0, 10).map((t, i) => trackRow(t, i, sec.tracks.slice(0, 10))).join('')}</div>
       </section>`).join('');
     viewEl.innerHTML = `<h1 class="page-title">Trending</h1><p class="page-sub">What people are playing right now, full songs first.</p>${body}`;
@@ -706,9 +860,9 @@ export function startApp(root) {
   }
 
   function albumTiles(albums) {
-    return `<div class="card-row">${albums.map((a) => `
+    return `<div class="shelf">${albums.map((a) => `
       <button class="card" data-open-album="${esc(a.id)}">
-        ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : '<div class="art-placeholder">◎</div>'}
+        ${a.artwork ? `<img class="art" src="${esc(a.artwork)}" alt="" loading="lazy" />` : `<div class="art-placeholder">${icon('disc', 40)}</div>`}
         <div class="card-title">${esc(a.name)}</div><div class="card-artist">${a.year ? esc(a.year) : 'Album'}</div>
       </button>`).join('')}</div>`;
   }
@@ -716,15 +870,15 @@ export function startApp(root) {
   function renderArtist() {
     const page = state.artistPage;
     if (page === 'loading' || !page) { viewEl.innerHTML = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`; return; }
-    if (page.error) { viewEl.innerHTML = emptyState('◉', 'Artist unavailable', page.error); return; }
+    if (page.error) { viewEl.innerHTML = emptyState('user', 'Artist unavailable', page.error); return; }
     const following = store.isFollowingArtist(page.id);
     viewEl.innerHTML = `
       <div class="artist-hero">
-        ${page.artwork ? `<img class="hero-photo" src="${esc(page.artwork)}" alt="" />` : '<div class="hero-photo" style="display:grid;place-items:center;font-size:54px;color:var(--text-3)">◉</div>'}
+        ${page.artwork ? `<img class="hero-photo" src="${esc(page.artwork)}" alt="" />` : `<div class="hero-photo" style="display:grid;place-items:center;color:var(--text-3)">${icon('user', 64)}</div>`}
         <div><div class="badge badge-ytm">Artist</div><h1>${esc(page.name)}</h1>
           <div class="hero-sub">${page.subscribers ? `${esc(page.subscribers)}<br />` : ''}${page.description ? esc(page.description.slice(0, 280)) : ''}</div>
           <div class="hero-actions">
-            ${page.topTracks.length ? '<button class="btn btn-primary" data-play-artist>▶ Play top tracks</button>' : ''}
+            ${page.topTracks.length ? `<button class="btn btn-primary" data-play-artist>${icon('play', 18)} Play top tracks</button>` : ''}
             <button class="btn" data-follow-artist>${following ? 'Following' : 'Follow'}</button>
           </div></div>
       </div>
@@ -745,18 +899,18 @@ export function startApp(root) {
   function renderAlbum() {
     const page = state.albumPage;
     if (page === 'loading' || !page) { viewEl.innerHTML = `<div class="skeleton-list">${'<div class="skeleton-line"><i></i><i></i><i></i></div>'.repeat(6)}</div>`; return; }
-    if (page.error) { viewEl.innerHTML = emptyState('◎', 'Album unavailable', page.error); return; }
+    if (page.error) { viewEl.innerHTML = emptyState('disc', 'Album unavailable', page.error); return; }
     viewEl.innerHTML = `
       <div class="artist-hero">
-        ${page.artwork ? `<img class="album-art-lg" src="${esc(page.artwork)}" alt="" />` : '<div class="album-art-lg" style="display:grid;place-items:center;font-size:54px;color:var(--text-3)">◎</div>'}
+        ${page.artwork ? `<img class="album-art-lg" src="${esc(page.artwork)}" alt="" />` : `<div class="album-art-lg" style="display:grid;place-items:center;color:var(--text-3)">${icon('disc', 64)}</div>`}
         <div><div class="badge badge-ytm">Album</div><h1>${esc(page.title)}</h1>
           <div class="hero-sub">${esc(page.artist)}${page.year ? ` · ${esc(page.year)}` : ''} · ${page.tracks.length} tracks</div>
           <div class="hero-actions">
-            ${page.tracks.length ? '<button class="btn btn-primary" data-play-album>▶ Play</button><button class="btn" data-shuffle-album>⤨ Shuffle</button>' : ''}
+            ${page.tracks.length ? `<button class="btn btn-primary" data-play-album>${icon('play', 18)} Play</button><button class="btn" data-shuffle-album>${icon('shuffle', 18)} Shuffle</button>` : ''}
           </div></div>
       </div>
       ${page.tracks.length ? `<div class="track-list" data-album-list>${page.tracks.map((t, i) => trackRow(t, i, page.tracks)).join('')}</div>`
-        : emptyState('◎', 'No tracks listed', 'This album returned no playable tracks.')}`;
+        : emptyState('disc', 'No tracks listed', 'This album returned no playable tracks.')}`;
     const list = $('[data-album-list]', viewEl);
     if (list) bindTrackList(list, page.tracks);
     $('[data-play-album]', viewEl)?.addEventListener('click', () => playTracks(page.tracks, 0));
@@ -767,19 +921,19 @@ export function startApp(root) {
     const tracks = store.likedTracks();
     viewEl.innerHTML = `
       <div class="playlist-hero">
-        <div class="hero-art liked-art">♥</div>
+        <div class="hero-art liked-art">${icon('heart', 64)}</div>
         <div>
           <h1>Liked Songs</h1>
           <div class="hero-sub">${tracks.length} song${tracks.length === 1 ? '' : 's'} · saved on this device</div>
           ${tracks.length ? `<div class="hero-actions">
-            <button class="btn btn-primary" data-play-liked>▶ Play</button>
-            <button class="btn" data-shuffle-liked>⤨ Shuffle play</button>
+            <button class="btn btn-primary" data-play-liked>${icon('play', 18)} Play</button>
+            <button class="btn" data-shuffle-liked>${icon('shuffle', 18)} Shuffle play</button>
           </div>` : ''}
         </div>
       </div>
       ${tracks.length
         ? `<div class="track-list" data-liked-list>${tracks.map((t, i) => trackRow(t, i, tracks)).join('')}</div>`
-        : emptyState('♥', 'No liked songs yet',
+        : emptyState('heart', 'No liked songs yet',
             'Songs you like are saved here, on this device.',
             'Find music', 'go-search')}`;
     const list = $('[data-liked-list]', viewEl);
@@ -799,22 +953,22 @@ export function startApp(root) {
     const tracks = playlist.tracks;
     viewEl.innerHTML = `
       <div class="playlist-hero">
-        ${playlistArtwork(playlist) ? `<img class="hero-art" src="${esc(playlistArtwork(playlist))}" alt="" style="object-fit:cover" />` : '<div class="hero-art">♫</div>'}
+        ${playlistArtwork(playlist) ? `<img class="hero-art" src="${esc(playlistArtwork(playlist))}" alt="" style="object-fit:cover" />` : `<div class="hero-art">${icon('music', 64)}</div>`}
         <div>
           <h1>${esc(playlist.name)}</h1>
           ${playlist.description ? `<div class="hero-sub">${esc(playlist.description)}</div>` : ''}
           <div class="hero-sub">${tracks.length} song${tracks.length === 1 ? '' : 's'} · saved on this device</div>
           <div class="hero-actions">
-            ${tracks.length ? '<button class="btn btn-primary" data-play-playlist>▶ Play</button><button class="btn" data-shuffle-playlist>⤨ Shuffle</button>' : ''}
-            <button class="btn" data-rename-playlist>✎ Edit</button>
-            <button class="btn" data-delete-playlist>✕ Delete</button>
+            ${tracks.length ? `<button class="btn btn-primary" data-play-playlist>${icon('play', 18)} Play</button><button class="btn" data-shuffle-playlist>${icon('shuffle', 18)} Shuffle</button>` : ''}
+            <button class="btn" data-rename-playlist>${icon('edit', 18)} Edit</button>
+            <button class="btn" data-delete-playlist>${icon('trash', 18)} Delete</button>
           </div>
         </div>
       </div>
       ${tracks.length
         ? `<div class="track-list" data-playlist-list>${tracks.map((t, i) => trackRow(t, i, tracks, { playlistId: playlist.id })).join('')}</div>`
-        : emptyState('♫', 'This playlist is empty',
-            'Search for a song, open its ⋯ menu, and add it here.',
+        : emptyState('music', 'This playlist is empty',
+            'Search for a song, open its menu, and add it here.',
             'Search music', 'go-search')}`;
     const list = $('[data-playlist-list]', viewEl);
     if (list) bindTrackList(list, tracks, { playlistId: playlist.id });
@@ -849,10 +1003,10 @@ export function startApp(root) {
       ${tracks.length ? `
         <section class="section">
           <div class="section-head"><h2>Your files</h2><span class="hint">${tracks.length} track${tracks.length === 1 ? '' : 's'}</span>
-            <button class="play-all" data-play-local>▶ Play all</button></div>
+            <button class="play-all" data-play-local>${icon('play', 16)} Play all</button></div>
           <div class="track-list" data-local-list>${tracks.map((t, i) => trackRow(t, i, tracks)).join('')}</div>
         </section>`
-        : emptyState('▤', 'No local files yet',
+        : emptyState('folder', 'No local files yet',
             'Add files above to play your own collection in full.')}`;
     const zone = $('#dropzone', viewEl);
     zone.querySelector('[data-add-files]').onclick = () => $('#file-input', root).click();
@@ -920,19 +1074,19 @@ export function startApp(root) {
             <div class="np-title">${esc(track.title)}</div>
             <div class="np-artist">${esc(track.artist)} ${badges(track)}</div>
           </div>
-          <button class="icon-btn ${liked ? 'liked' : ''}" id="np-like" title="${liked ? 'Remove from Liked' : 'Add to Liked'}">${liked ? '♥' : '♡'}</button>`
+          <button class="icon-btn ${liked ? 'liked' : ''}" id="np-like" title="${liked ? 'Remove from Liked' : 'Add to Liked'}" aria-label="${liked ? 'Remove from Liked' : 'Add to Liked'}">${icon('heart', 21)}</button>`
         : `
           <div class="thumb-placeholder">B</div>
           <div class="np-empty"><b>Nothing playing</b><br />Pick a song.</div>`}
       </div>
       <div class="controls">
         <div class="control-buttons">
-          <button class="ctrl-btn ${queue.shuffle ? 'active' : ''}" id="btn-shuffle" title="Shuffle">⤨</button>
-          <button class="ctrl-btn" id="btn-prev" title="Previous">⏮</button>
-          <button class="play-btn" id="btn-play" title="${state.isPlaying ? 'Pause' : 'Play'}">${state.isPlaying ? '❚❚' : '▶'}</button>
-          <button class="ctrl-btn" id="btn-next" title="Next">⏭</button>
-          <button class="ctrl-btn ${queue.repeat !== 'off' ? 'active' : ''}" id="btn-repeat" title="Repeat: ${queue.repeat}">
-            ↻${queue.repeat === 'one' ? '<span class="repeat-one">1</span>' : ''}
+          <button class="ctrl-btn ${queue.shuffle ? 'active' : ''}" id="btn-shuffle" title="Shuffle" aria-label="Shuffle">${icon('shuffle', 20)}</button>
+          <button class="ctrl-btn" id="btn-prev" title="Previous" aria-label="Previous track">${icon('prev', 22)}</button>
+          <button class="play-btn" id="btn-play" title="${state.isPlaying ? 'Pause' : 'Play'}" aria-label="${state.isPlaying ? 'Pause' : 'Play'}">${icon(state.isPlaying ? 'pause' : 'play', 24)}</button>
+          <button class="ctrl-btn" id="btn-next" title="Next" aria-label="Next track">${icon('next', 22)}</button>
+          <button class="ctrl-btn ${queue.repeat !== 'off' ? 'active' : ''}" id="btn-repeat" title="Repeat: ${queue.repeat}" aria-label="Repeat: ${queue.repeat}">
+            ${icon('repeat', 20)}${queue.repeat === 'one' ? '<span class="repeat-one">1</span>' : ''}
           </button>
         </div>
         <div class="seek-row">
@@ -942,10 +1096,10 @@ export function startApp(root) {
         </div>
       </div>
       <div class="player-right">
-        <button class="ctrl-btn ${state.lyricsOpen ? 'active' : ''}" id="btn-lyrics" title="Lyrics">♪</button>
-        <button class="ctrl-btn ${state.queueOpen ? 'active' : ''}" id="btn-queue" title="Queue">☰</button>
+        <button class="ctrl-btn ${state.lyricsOpen ? 'active' : ''}" id="btn-lyrics" title="Lyrics" aria-label="Lyrics">${icon('lyrics', 20)}</button>
+        <button class="ctrl-btn ${state.queueOpen ? 'active' : ''}" id="btn-queue" title="Queue" aria-label="Queue">${icon('queue', 20)}</button>
         <div class="volume-wrap">
-          <button class="ctrl-btn" id="btn-mute" title="Mute / unmute">${audio.muted || audio.volume === 0 ? '🔇' : '🔊'}</button>
+          <button class="ctrl-btn" id="btn-mute" title="Mute / unmute" aria-label="Mute or unmute">${icon(audio.muted || audio.volume === 0 ? 'volumeX' : 'volume', 20)}</button>
           <input id="volume" type="range" min="0" max="1" step="0.01" value="${audio.volume}" aria-label="Volume" />
         </div>
       </div>`;
@@ -955,7 +1109,7 @@ export function startApp(root) {
     $('#btn-prev', playerEl).onclick = prevTrack;
     $('#btn-shuffle', playerEl).onclick = () => {
       queue.setShuffle(!queue.shuffle);
-      toast(queue.shuffle ? 'Shuffle on ⤨' : 'Shuffle off');
+      toast(queue.shuffle ? 'Shuffle on' : 'Shuffle off');
       renderPlayer(); renderQueue();
     };
     $('#btn-repeat', playerEl).onclick = () => {
@@ -1002,7 +1156,7 @@ export function startApp(root) {
         <h3>Queue ${upcoming.length ? `<span class="queue-count">· ${upcoming.length}</span>` : ''}</h3>
         <div class="queue-head-actions">
           ${upcoming.length ? '<button class="btn queue-clear" id="queue-clear">Clear</button>' : ''}
-          <button class="icon-btn" id="queue-close" title="Close queue">✕</button>
+          <button class="icon-btn" id="queue-close" title="Close queue" aria-label="Close queue">${icon('x', 20)}</button>
         </div>
       </div>
       <div class="queue-list">
@@ -1010,16 +1164,16 @@ export function startApp(root) {
           <div class="queue-item ${isCurrent ? 'current' : ''}" data-pos="${pos}">
             ${artHtml(track)}
             <div class="q-meta">
-              <div class="q-title">${esc(track.title)} ${isCurrent && state.isPlaying ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</div>
+              <div class="q-title">${esc(track.title)} ${isCurrent && state.isPlaying ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : ''}</div>
               <div class="q-artist">${esc(track.artist)}${track.isPreview ? ' · 30s preview' : ''}</div>
             </div>
             <div class="queue-actions">
-              <button data-q-up title="Move up" ${pos === 0 ? 'disabled' : ''}>↑</button>
-              <button data-q-down title="Move down" ${pos === upcoming.length - 1 ? 'disabled' : ''}>↓</button>
+              <button data-q-up title="Move up" aria-label="Move up" ${pos === 0 ? 'disabled' : ''}>${icon('chevronUp', 18)}</button>
+              <button data-q-down title="Move down" aria-label="Move down" ${pos === upcoming.length - 1 ? 'disabled' : ''}>${icon('chevronDown', 18)}</button>
             </div>
-            <div class="queue-actions"><button data-q-remove title="Remove from queue">✕</button></div>
+            <div class="queue-actions"><button data-q-remove title="Remove from queue" aria-label="Remove from queue">${icon('x', 18)}</button></div>
           </div>`).join('')
-        : '<div class="queue-empty">Queue is empty.<br />Play something, or add tracks with ⋯ → Add to queue.</div>'}
+        : '<div class="queue-empty">Queue is empty.<br />Play something, or add tracks from a track menu.</div>'}
       </div>`;
     $('#queue-close', drawerEl).onclick = () => { state.queueOpen = false; renderQueue(); renderPlayer(); };
     $('#queue-clear', drawerEl)?.addEventListener('click', () => {
@@ -1062,14 +1216,14 @@ export function startApp(root) {
   function openProfileMenu(anchor) {
     closeMenu();
     const menu = document.createElement('div');
-    menu.className = 'menu';
+    menu.className = 'menu glass';
     menu.innerHTML = `
       <div class="menu-label">${esc(session.profile.name)}${session.profile.email ? ` · ${esc(session.profile.email)}` : ''}</div>
       <div class="menu-label">${session.provider === 'guest' ? 'Guest profile (this device)' : `Signed in with ${esc(session.provider)}`}</div>
       <hr />
-      <button data-act="customize">⚙&ensp;Customize</button>
-      <button data-act="switch">⇄&ensp;Switch account</button>
-      <button class="danger" data-act="logout">✕&ensp;Log out</button>`;
+      <button data-act="customize">${icon('sliders', 19)}Customize</button>
+      <button data-act="switch">${icon('switch', 19)}Switch account</button>
+      <button class="danger" data-act="logout">${icon('logout', 19)}Log out</button>`;
     document.body.appendChild(menu);
     const rect = anchor.getBoundingClientRect();
     menu.style.top = `${rect.bottom + 6}px`;
@@ -1091,13 +1245,13 @@ export function startApp(root) {
     const discordOk = isProviderConfigured(AUTH_CONFIG, 'discord');
     authRoot.innerHTML = `
       <div class="auth-screen">
-        <div class="auth-card" role="dialog" aria-modal="true" aria-label="Sign in to Beatnova">
+        <div class="auth-card glass" role="dialog" aria-modal="true" aria-label="Sign in to Beatnova">
           <div class="brand"><img src="${logoUrl}" alt="" /><div class="wordmark">Beatnova</div></div>
           <h1>Feel the beat.</h1>
           <p class="auth-sub">Full songs, your playlists, your library — free and open source.</p>
           ${errorMessage ? `<div class="auth-error">${esc(errorMessage)}</div>` : ''}
-          <button class="auth-btn" id="auth-google"><span class="g-mark">G</span> Continue with Google</button>
-          <button class="auth-btn discord" id="auth-discord"><span class="g-mark">◉</span> Continue with Discord</button>
+          <button class="auth-btn" id="auth-google">${icon('globe', 20)} Continue with Google</button>
+          <button class="auth-btn discord" id="auth-discord">${icon('gamepad', 20)} Continue with Discord</button>
           <div class="auth-divider">or</div>
           <input type="text" id="auth-guest-name" placeholder="Your name" maxlength="40" autocomplete="name" />
           <button class="auth-btn" id="auth-guest" style="background:var(--glass-active);color:var(--text)">Continue as guest</button>
@@ -1159,7 +1313,7 @@ export function startApp(root) {
       `<button data-setting="${key}" data-value="${v}" class="${String(settings[key]) === String(v) ? 'active' : ''}">${label}</button>`).join('')}</div>`;
     settingsEl.innerHTML = `
       <div class="queue-head" style="padding:0 0 4px"><h3>Customize</h3>
-        <button class="icon-btn" id="settings-close" title="Close">✕</button></div>
+        <button class="icon-btn" id="settings-close" title="Close" aria-label="Close settings">${icon('x', 20)}</button></div>
       <div class="settings-group"><h4>Accent</h4>
         <div class="accent-row">${Object.entries(ACCENTS).map(([name, a]) =>
           `<button class="accent-swatch ${settings.accent === name ? 'active' : ''}" data-accent="${name}" title="${name}" style="background:${a.accent}"></button>`).join('')}</div>
@@ -1249,7 +1403,7 @@ export function startApp(root) {
     else if (!lyr || lyr.status === 'loading') lyricsBody = '<div class="lyrics-empty">Finding lyrics…</div>';
     else if (lyr.status === 'empty') lyricsBody = '<div class="lyrics-empty">No lyrics found for this track yet.</div>';
     else if (lyr.status === 'error') lyricsBody = '<div class="lyrics-empty">Lyrics failed to load. <button class="play-all" id="lyrics-retry" style="color:var(--accent-text);font-weight:600">Retry</button></div>';
-    else if (lyr.synced) lyricsBody = lyr.synced.map((l) => `<div class="lyrics-line">${esc(l.text || '♪')}</div>`).join('');
+    else if (lyr.synced) lyricsBody = lyr.synced.map((l) => `<div class="lyrics-line">${esc(l.text || '...')}</div>`).join('');
     else lyricsBody = `<div class="lyrics-plain">${esc(parsePlainLyrics(lyr.plain).join('\n'))}</div>`;
     rightEl.innerHTML = `
       <h3>Now playing</h3>

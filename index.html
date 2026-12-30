@@ -6,7 +6,14 @@
     <title>Beatnova</title>
     <meta name="description" content="Beatnova is a free, open-source music player. No ads, no account needed." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- System font stack only (SF Pro / Segoe UI / Inter fallback): no webfont fetch, works offline and in Tauri. -->
+    <!-- Anybody (headings) + Figtree (body). System fallbacks in CSS keep
+         the app fully usable offline / in Tauri if fonts cannot load. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anybody:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="app"></div>

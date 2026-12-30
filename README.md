@@ -26,9 +26,15 @@ Discord, or a guest profile — your library stays on your device either way.
 
 ## Features
 
-- **Spotify-style layout, Apple-style glass** — top search, library rail,
-  quick picks, filter chips, now-playing + lyrics panel, frosted surfaces,
-  no purple/gradient clichés
+- **Glass redesign (v0.5)** — floating 220px sidebar, scrollable glass
+  content and floating player with 14px gaps; home now-playing hero with
+  a spinning vinyl (cover in the center), a 96-bar audio ring, and four
+  background color blobs extracted from the current cover art (fallback
+  palette when CORS blocks readback); Anybody/Figtree type, dark
+  `#0B0814` / light `#E8E6F0` themes, mouse-follow panel light, cover
+  tilt, custom inline SVG icons, reduced-motion support. The visualizer
+  only connects an analyser for same-origin/local audio — cross-origin
+  streams use simulated motion so playback can never be silenced
 - **Sign in** — Continue with Google or Discord (your own OAuth client IDs,
   see [docs/auth.md](docs/auth.md)), or a guest/local profile that works
   immediately; session persists locally, logout/switch anytime
