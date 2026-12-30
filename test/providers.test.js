@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseItunesResults } from '../src/providers/itunes.js';
 import { parseFilename, isAudioFile } from '../src/providers/local.js';
+import { parseInternetArchiveResults, selectArchiveAudioFile } from '../src/providers/archive.js';
 
 // Trimmed real-shape fixture from the iTunes Search API (verified live 2026-12-30).
 const fixture = {
@@ -61,4 +62,37 @@ test('isAudioFile accepts audio by type or extension only', () => {
   assert.equal(isAudioFile({ name: 'x.bin', type: 'audio/mpeg' }), true);
   assert.equal(isAudioFile({ name: 'x.png', type: 'image/png' }), false);
   assert.equal(isAudioFile(null), false);
+});
+
+test('Internet Archive parser maps public audio items', () => {
+  const tracks = parseInternetArchiveResults({
+    response: { docs: [
+      { identifier: 'demo-audio', title: 'Demo Session', creator: ['DJ Example'], collection: ['opensource_audio'] },
+      { title: 'Missing identifier' },
+    ] },
+  });
+  assert.equal(tracks.length, 1);
+  assert.deepEqual(tracks[0], {
+    id: 'archive:demo-audio',
+    provider: 'archive',
+    title: 'Demo Session',
+    artist: 'DJ Example',
+    album: 'opensource_audio',
+    artwork: null,
+    durationMs: null,
+    streamUrl: null,
+    isPreview: false,
+    sourceUrl: 'https://archive.org/details/demo-audio',
+    archiveIdentifier: 'demo-audio',
+  });
+});
+
+test('Internet Archive selects a playable audio file', () => {
+  const file = selectArchiveAudioFile({ files: [
+    { name: 'demo_meta.xml', format: 'Metadata' },
+    { name: 'demo.mp3', format: 'VBR MP3', size: '20' },
+    { name: 'demo.flac', format: 'Flac', size: '100' },
+  ] });
+  assert.equal(file.name, 'demo.mp3');
+  assert.equal(selectArchiveAudioFile({ files: [] }), null);
 });

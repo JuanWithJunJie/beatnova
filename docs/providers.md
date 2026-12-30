@@ -75,6 +75,7 @@ Rules that keep the app honest and robust:
 | YouTube Music | `src/providers/youtube-music.js` | Full songs (anonymous) | Innertube via `youtubei.js`; see CORS matrix + ToS note below |
 | iTunes Previews | `src/providers/itunes.js` | Official 30s previews | No key; endpoint sends `Access-Control-Allow-Origin: *`, so no proxy needed; fallback when YTM fails |
 | Local Files | `src/providers/local.js` | User's own files, full | Drag & drop; object URLs; never uploaded |
+| Internet Archive | `src/providers/archive.js` | Public audio items | No key; audio file URLs are resolved from item metadata |
 
 Search merges all providers: local files first, then full songs, then
 previews — and a preview is dropped when the same song exists in full.
