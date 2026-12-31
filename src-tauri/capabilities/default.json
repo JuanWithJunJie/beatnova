@@ -34,9 +34,6 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         {
-          "url": "https://accounts.google.com/*"
-        },
-        {
           "url": "https://discord.com/*"
         }
       ]

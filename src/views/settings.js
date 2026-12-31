@@ -30,7 +30,7 @@ const choose = (key, current, options, label) => `
 const sections = {
   account: ['Profile', ({ profiles }) => {
     const p = profiles.active;
-    const via = { google: 'Signed in with Google', discord: 'Signed in with Discord' }[p.provider] ?? 'Saved on this device';
+    const via = p.provider === 'discord' ? 'Signed in with Discord' : 'Saved on this device';
     return `
       <form class="profile-form" data-submit="save-profile">
         ${avatar(p, 'xl')}

@@ -436,7 +436,7 @@ export function startApp(root) {
     player.prime(ctx.store.recents, { key: 'history:all', label: 'Recently played' });
   };
 
-  // ---------------- sign-in with Google / Discord ----------------
+  // ---------------- sign-in with Discord ----------------
   ctx.startOAuth = async (provider) => {
     const state = makeState();
     sessionStorage.setItem('beatnova.oauth', JSON.stringify({ provider, state }));

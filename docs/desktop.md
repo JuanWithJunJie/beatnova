@@ -22,8 +22,8 @@ with [Tauri v2](https://tauri.app). The scaffold lives in `src-tauri/`
 
 The workflow runs the test suite, generates the black-and-white icon
 set from `assets/logo.svg`, and builds the NSIS installer. Optional
-Google/Discord client IDs come from the `VITE_GOOGLE_CLIENT_ID` /
-`VITE_DISCORD_CLIENT_ID` repository variables (see docs/auth.md).
+Discord sign-in works out of the box (public client ID baked in);
+`VITE_DISCORD_CLIENT_ID` overrides it for forks (see docs/auth.md).
 
 ## Prerequisites
 

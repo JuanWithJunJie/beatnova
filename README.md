@@ -47,7 +47,7 @@ stays on your device.
   fades, speed, media keys, and similar songs when the queue ends.
 - **Full screen player** with synced lyrics; click a line to jump to it.
 - **Profiles**: several people can share a device, each with their own
-  library. Optional Google/Discord sign-in with your own client IDs
+  library. Discord sign-in built in, no setup
   ([docs/auth.md](docs/auth.md)).
 - **Settings that do something**: Black, White or matching theme, spacing,
   animations, home genres, backup and restore.
@@ -94,7 +94,7 @@ npm run desktop:build            # installer
 
 Prerequisites (Rust, WebView2 on Windows, …) and current status:
 [docs/desktop.md](docs/desktop.md). Sign-in (device profiles, optional
-Google/Discord): [docs/auth.md](docs/auth.md).
+Discord): [docs/auth.md](docs/auth.md).
 
 ## Your data and privacy
 
@@ -121,7 +121,7 @@ src/
   events.js            Listening events + home recommendation ranking
   profiles.js          Profiles on this device
   customize.js         Device settings
-  auth.js              Google/Discord OAuth helpers
+  auth.js              Discord OAuth helpers
   lyrics.js            LRCLIB synced lyrics + LRC parsing
   style.css            Design tokens and layout
   providers/
@@ -153,7 +153,7 @@ full-song catalog.
 - [ ] SoundCloud + Jamendo providers
 - [x] Synced lyrics (LRCLIB + YouTube Music fallback)
 - [x] Artist/album pages, trending, grouped search
-- [x] Profiles, plus Google/Discord sign-in (bring your own OAuth IDs)
+- [x] Profiles, plus Discord sign-in (works out of the box)
 - [ ] Downloads / offline cache
 - [ ] Discord Rich Presence (desktop)
 - [ ] Listen-together rooms
