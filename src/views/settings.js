@@ -7,10 +7,9 @@ import { GENRES, DEFAULT_SHELVES } from '../catalog.js';
 import { PROFILE_SHADES } from '../profiles.js';
 import { diagnostics } from '../diagnostics.js';
 import { avatar } from './auth.js';
-import { NAME } from '../brand.js';
+import { NAME, REPO } from '../brand.js';
 
-export const VERSION = '0.7.0';
-const REPO = 'https://github.com/whoszyx/beatnova';
+export const VERSION = '0.8.0';
 
 export const SHORTCUTS = [
   ['Space', 'Play or pause'], ['N', 'Next song'], ['P', 'Previous song'],
@@ -61,10 +60,10 @@ const sections = {
   }],
   appearance: ['Appearance', ({ settings }) => `
     ${row('Theme', 'Black, White, or follow your device.', choose('theme', settings.theme, [['dark', 'Black'], ['light', 'White'], ['system', 'Match device']], 'Theme'))}
-    ${row('Covers', 'Printed: covers are black and white dots, and the song you play turns to color.', choose('covers', settings.covers, [['print', 'Printed'], ['color', 'Color']], 'Covers'))}
+    ${row('Covers', 'Gray covers match the rest of the app. Color shows them as they are.', choose('covers', settings.covers, [['gray', 'Gray'], ['color', 'Color']], 'Covers'))}
     ${row('List spacing', '', choose('density', settings.density, [['comfortable', 'Comfortable'], ['compact', 'Compact']], 'List spacing'))}
     ${row('Small sidebar', 'Show only covers in your library.', toggle('sidebarCollapsed', settings.sidebarCollapsed, 'Small sidebar'))}
-    ${row('Animations', 'Always off when your device asks for reduced motion.', toggle('motion', settings.motion, 'Animations'))}`],
+    ${row('Animations', 'Lop hops along with the music. Always off when your device asks for reduced motion.', toggle('motion', settings.motion, 'Animations'))}`],
   home: ['Home', ({ store }) => {
     const on = store.shelves ?? DEFAULT_SHELVES;
     return `<p class="set-intro">Pick the genres you want on your home page. They appear in the order you pick them.</p>
@@ -93,7 +92,7 @@ const sections = {
     ${row(`${NAME} ${VERSION}`, 'Free and open source, under the MIT license. No ads and no tracking.', '__TAURI_INTERNALS__' in window
       ? `<span class="note">${REPO.replace('https://', '')}</span>`
       : `<a class="btn" href="${REPO}" target="_blank" rel="noopener">View source</a>`)}
-    ${row('Where the music comes from', 'YouTube Music, and full songs from independent artists on Audius. Live radio comes from Radio Browser and lyrics from LRCLIB. ${NAME} is not affiliated with any of them.', '')}`],
+    ${row('Where the music comes from', `YouTube Music, and full songs from independent artists on Audius. Live radio comes from Radio Browser and lyrics from LRCLIB. ${NAME} is not affiliated with any of them.`, '')}`],
 };
 export const SETTINGS_SECTIONS = Object.keys(sections);
 

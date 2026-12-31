@@ -1,4 +1,4 @@
-// Beatnova app: vanilla JS, no framework. State, routing and painting live
+// Loptune app: vanilla JS, no framework. State, routing and painting live
 // here; pages are in src/views, controls in src/actions.js, sound in
 // src/player.
 
@@ -9,6 +9,7 @@ import { saveSessionState, loadSessionState, sessionKey } from './session.js';
 import { audiusProvider } from './providers/audius.js';
 import { radioProvider } from './providers/radio.js';
 import { NAME } from './brand.js';
+import { moveSavedData } from './moved.js';
 import { Store } from './store.js';
 import { EventLog, eventsKey } from './events.js';
 import { Profiles, libraryKey } from './profiles.js';
@@ -20,7 +21,7 @@ import { createCatalog } from './catalog.js';
 import { createActions, createSubmits, createInputs } from './actions.js';
 import { $, $$, esc, fmtTime, plural } from './ui/html.js';
 import { icon } from './ui/icons.js';
-import { waveMask } from './ui/waveform.js';
+import { startBunny } from './ui/bunny.js';
 import { toast, closeMenu, openDialog } from './ui/overlays.js';
 import { shell, panel, stage, nowPlaying, profileButton, lyrics as lyricsHtml, lyricTools, singing } from './views/shell.js';
 import { home, hero } from './views/home.js';
@@ -45,12 +46,13 @@ export function parseRoute(hash) {
 
 export function startApp(root) {
   const storage = window.localStorage;
+  moveSavedData(storage);
   const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
   const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const freshTable = () => ({ filter: '', sort: 'added', source: [], meta: {} });
 
   const ctx = {
-    store: new Store(storage, 'beatnova.signed-out'),
+    store: new Store(storage, 'loptune.signed-out'),
     radio: radioProvider,
     shelf: new LyricsShelf(storage),
     events: new EventLog(storage, eventsKey('signed-out')),
@@ -215,9 +217,6 @@ export function startApp(root) {
     ctx.closeStage();
     ctx.render();
     const view = $('#view', root);
-    view.classList.remove('enter');
-    void view.offsetWidth;
-    view.classList.add('enter');
     $('#main', root).scrollTop = opened ? 0 : scrolls.get(hash) ?? 0;
     const input = $('#search', root);
     if (document.activeElement !== input) input.value = ctx.route.name === 'search' ? ctx.route.id : '';
@@ -273,13 +272,10 @@ export function startApp(root) {
 
   function paintTrack() {
     if (!signedIn()) return;
-    const track = queue.current;
     keepingFocus(() => $$('[data-now-playing]', root).forEach((el) => { el.innerHTML = nowPlaying(ctx); }));
     paintPanel();
     paintStage();
     if (ctx.route.name === 'home') $$('[data-hero]', root).forEach((el) => keepingFocus(() => { el.innerHTML = hero(ctx); }));
-    const mask = waveMask(track?.id ?? 'nothing');
-    $$('[data-wave]', root).forEach((el) => el.style.setProperty('--mask', mask));
     paintTime();
     paintTitle();
   }
@@ -297,7 +293,14 @@ export function startApp(root) {
     paintLyricLine();
     sync();
   }
-  ctx.setPanel = (tab) => { if (tab) ctx.closeStage(); ctx.state.panel = tab; paintPanel(); if (tab === 'lyrics') { loadLyrics(); followWords(); } };
+  const wideQuery = window.matchMedia('(min-width: 1181px)');
+  ctx.setPanel = (tab) => {
+    if (tab) ctx.closeStage();
+    ctx.state.panel = tab;
+    // Where the panel has its own column, it is remembered. Elsewhere it lies on top of the page.
+    if (wideQuery.matches) ctx.settings = saveSettings(storage, { ...ctx.settings, panelOpen: Boolean(tab) });
+    paintPanel(); if (tab === 'lyrics') { loadLyrics(); followWords(); }
+  };
 
   // Everything that depends on play state, patched in place.
   function sync() {
@@ -320,7 +323,7 @@ export function startApp(root) {
     $$('[data-main-play]', root).forEach((el) => {
       el.classList.toggle('is-playing', playing);
       el.classList.toggle('is-loading', player.loading);
-      if (!el.closest('.hero')) el.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      el.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     });
     $('#stage', root)?.classList.toggle('is-playing', playing);
     $$('[data-like]', root).forEach((el) => {
@@ -456,12 +459,35 @@ export function startApp(root) {
         $$('.w', el).forEach((w, i) => { if (line.words[i]) w.style.setProperty('--f', `${(wordFill(line.words[i], t) * 100).toFixed(1)}%`); });
       });
     }
+    paintJumper(line, t);
     const count = $('[data-count]', root);
     if (count && l?.synced) {
       const left = breakLeft(l.synced, t);
       count.hidden = left === null || !player.isPlaying();
       if (left !== null) $$('i', count).forEach((dot, i) => dot.classList.toggle('on', left > i * 1000));
     }
+  }
+
+  // Karaoke: Lop lands on each word as it is sung.
+  let jumpedTo = '';
+  function paintJumper(line, t) {
+    const el = $('[data-jumper]', root);
+    if (!el) return;
+    const words = $$('[data-sing] .line.active .w', root);
+    let at = line?.words.length ? line.words.findLastIndex((w) => w.timeMs <= t) : -1;
+    el.hidden = !words.length || (at < 0 && !line?.words.length);
+    if (el.hidden) { jumpedTo = ''; return; }
+    at = Math.max(0, at);
+    while (at > 0 && line.words[at - 1].joined) at -= 1; // syllables of one word are one jump
+    const key = `${lyricLine}:${at}`;
+    if (key === jumpedTo || !words[at]) return;
+    jumpedTo = key;
+    const box = el.parentElement.getBoundingClientRect(); const word = words[at].getClientRects()[0] ?? words[at].getBoundingClientRect();
+    el.style.left = `${word.left - box.left + word.width / 2}px`;
+    el.style.top = `${word.top - box.top + word.height * 0.13}px`; // her feet touch the letters
+    el.classList.remove('jump');
+    void el.offsetWidth;
+    el.classList.add('jump');
   }
 
   // Sound position arrives four times a second, too coarse for words, so
@@ -480,11 +506,11 @@ export function startApp(root) {
 
   // ---------------- full screen player ----------------
   function paintStage() {
+    jumpedTo = '';
     const el = $('#stage', root);
     if (!el?.open) return;
     if (!queue.current) { el.close(); return; }
     keepingFocus(() => { el.innerHTML = stage(ctx); });
-    $$('[data-wave]', el).forEach((w) => w.style.setProperty('--mask', waveMask(queue.current.id)));
     lyricLine = -1;
     paintTime();
   }
@@ -531,7 +557,7 @@ export function startApp(root) {
     saveAll();
     placeOn = false; // stopping must not erase the place just saved
     player.stop();
-    ctx.setPanel(null);
+    ctx.state.panel = null;
     ctx.closeStage();
     ctx.profiles.signOut();
     ctx.showAuth();
@@ -542,7 +568,7 @@ export function startApp(root) {
     ctx.store = new Store(storage, libraryKey(profile.id), { onProblem });
     ctx.events = new EventLog(storage, eventsKey(profile.id));
     if (shelves.length) ctx.store.setShelves(shelves);
-    Object.assign(ctx.state, { panel: null, libFilter: null, lyrics: null, authError: '' });
+    Object.assign(ctx.state, { panel: wideQuery.matches && ctx.settings.panelOpen ? 'queue' : null, libFilter: null, lyrics: null, authError: '' });
     root.innerHTML = `${shell()}<dialog class="stage" id="stage" aria-label="Full screen player"></dialog>`;
     $('#profile-btn', root).innerHTML = profileButton(profile);
     applyLook();
@@ -584,7 +610,7 @@ export function startApp(root) {
   ctx.startOAuth = async (provider) => {
     const state = makeState();
     saveAll();
-    sessionStorage.setItem('beatnova.oauth', JSON.stringify({ provider, state }));
+    sessionStorage.setItem('loptune.oauth', JSON.stringify({ provider, state }));
     if (!ctx.isDesktop) {
       window.location.href = buildAuthUrl(provider, {
         clientId: AUTH_CONFIG[provider].clientId, redirectUri: `${window.location.origin}/`, state,
@@ -617,8 +643,8 @@ export function startApp(root) {
   async function finishOAuth({ accessToken, state, error }) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
     let pending = null;
-    try { pending = JSON.parse(sessionStorage.getItem('beatnova.oauth') ?? 'null'); } catch { /* treated as a mismatch */ }
-    sessionStorage.removeItem('beatnova.oauth');
+    try { pending = JSON.parse(sessionStorage.getItem('loptune.oauth') ?? 'null'); } catch { /* treated as a mismatch */ }
+    sessionStorage.removeItem('loptune.oauth');
     if (error) return ctx.showAuth({ error: `Sign-in was not completed (${error}).` });
     if (!pending || pending.state !== state) return ctx.showAuth({ error: 'That sign-in link was not started here. Please try again.' });
     try {
@@ -788,6 +814,7 @@ export function startApp(root) {
   });
 
   // ---------------- start ----------------
+  startBunny({ root, isPlaying: () => player.isPlaying(), motionOk: ctx.motionOk });
   const callback = parseAuthCallback(window.location.hash.startsWith('#/') ? '' : window.location.hash);
   if (callback.accessToken || callback.error) finishOAuth(callback);
   else if (ctx.profiles.active) ctx.enter();

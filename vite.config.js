@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 // (YouTube Music) sends no CORS headers, so the dev server forwards
 // those requests server-side with fetch. Deployed web builds have no
 // proxy — the YouTube Music provider reports unavailable there and
-// Beatnova shows an honest error (full songs only, no previews).
+// Loptune shows an honest error (full songs only, no previews).
 // Desktop uses the Rust ytm_fetch command instead.
 //
 // Routes are by HOST (see routeDevProxyUrl in
@@ -26,7 +26,7 @@ function ytmDevProxy() {
     'sec-fetch-dest', 'sec-fetch-mode', 'sec-fetch-site', 'sec-fetch-user',
   ]);
   return {
-    name: 'beatnova-ytm-dev-proxy',
+    name: 'loptune-ytm-dev-proxy',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         // Media probe: /yt-media/<googlevideo-host>/<path> forwards a
@@ -50,7 +50,7 @@ function ytmDevProxy() {
               method: req.method,
               headers: {
                 ...(req.headers.range ? { Range: req.headers.range } : {}),
-                'User-Agent': req.headers['user-agent'] ?? 'Beatnova dev proxy',
+                'User-Agent': req.headers['user-agent'] ?? 'Loptune dev proxy',
               },
               redirect: 'follow',
               signal: controller.signal,
@@ -75,7 +75,7 @@ function ytmDevProxy() {
             if (res.headersSent) return res.end();
             res.statusCode = 502;
             res.setHeader('Content-Type', 'application/json');
-            return res.end(JSON.stringify({ error: `Beatnova media probe failed: ${err.message}` }));
+            return res.end(JSON.stringify({ error: `Loptune media probe failed: ${err.message}` }));
           }
         }
         const route = routes.find(
@@ -106,7 +106,7 @@ function ytmDevProxy() {
           Object.assign(headers, tunnelled); // tunnelled originals win
           headers.origin ??= target;
           headers.referer ??= `${target}/`;
-          headers['user-agent'] ??= 'Beatnova dev proxy';
+          headers['user-agent'] ??= 'Loptune dev proxy';
           const upstream = await fetch(`${target}${req.url.slice(prefix.length) || '/'}`, {
             method: req.method,
             headers,
@@ -125,7 +125,7 @@ function ytmDevProxy() {
         } catch (err) {
           res.statusCode = 502;
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ error: `Beatnova dev proxy failed: ${err.message}` }));
+          res.end(JSON.stringify({ error: `Loptune dev proxy failed: ${err.message}` }));
         }
       });
     },

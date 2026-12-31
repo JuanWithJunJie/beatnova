@@ -12,7 +12,7 @@ test('normalizeSettings always returns a complete, valid object', () => {
     normalizeSettings({ theme: 'neon', density: 'roomy', fade: 3, speed: 9, country: 'USA', sidebarCollapsed: 'yes' }),
     { ...DEFAULT_SETTINGS },
   );
-  const custom = { theme: 'system', density: 'compact', sidebarCollapsed: true, motion: false, autoplay: false, discordRpc: true, fade: 4, speed: 1.25, country: 'fr', covers: 'color' };
+  const custom = { theme: 'system', density: 'compact', sidebarCollapsed: true, motion: false, autoplay: false, discordRpc: true, fade: 4, speed: 1.25, country: 'fr', covers: 'color', panelOpen: false };
   assert.deepEqual(normalizeSettings(custom), custom);
 });
 
@@ -56,7 +56,7 @@ test('applySettings sets the CSS contract and theme-color, resolving system', ()
     ownerDocument: { querySelector: (sel) => (sel.includes('theme-color') ? meta : null) },
   };
   applySettings({ theme: 'system', density: 'compact', sidebarCollapsed: true }, rootEl, { prefersLight: true });
-  assert.deepEqual(rootEl.dataset, { theme: 'light', density: 'compact', sidebar: 'collapsed', motion: 'on', covers: 'print' });
+  assert.deepEqual(rootEl.dataset, { theme: 'light', density: 'compact', sidebar: 'collapsed', motion: 'on', covers: 'gray' });
   assert.equal(meta.attrs.content, THEME_COLORS.light);
   applySettings({}, rootEl);
   assert.equal(rootEl.dataset.theme, 'dark');

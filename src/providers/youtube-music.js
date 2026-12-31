@@ -5,7 +5,7 @@
 // answers Innertube search with HTTP 403 (bot check). On a normal home
 // connection it generally works anonymously, but YouTube can require a
 // PO token / login at any time, and YouTube Music is region-restricted.
-// Beatnova is full-songs only: every failure here degrades to a clear
+// Loptune is full-songs only: every failure here degrades to a clear
 // error with retry, never to a 30-second preview. It must never crash
 // the app or spin forever.
 //
@@ -19,12 +19,12 @@
 // - Node (tests/scripts): direct fetch.
 //
 // ToS note: using YouTube Music through Innertube may violate YouTube's
-// Terms of Service. Beatnova is not affiliated with YouTube or Google.
+// Terms of Service. Loptune is not affiliated with YouTube or Google.
 // This provider is isolated so it can be disabled or removed cleanly.
 
 import { diagnostics } from '../diagnostics.js';
 
-const VISITOR_KEY = 'beatnova.ytm.visitorData';
+const VISITOR_KEY = 'loptune.ytm.visitorData';
 const SEARCH_CACHE_MS = 5 * 60 * 1000;
 const STREAM_CACHE_MS = 30 * 60 * 1000; // stream URLs expire; stay conservative
 
@@ -55,7 +55,7 @@ export function ytmAvailability(env = detectEnv()) {
       return {
         available: false,
         mode: env,
-        reason: 'Full songs via YouTube Music need the Beatnova desktop app (or local dev) — a deployed website is not allowed to reach YouTube Music.',
+        reason: 'Full songs via YouTube Music need the Loptune desktop app (or local dev) — a deployed website is not allowed to reach YouTube Music.',
       };
   }
 }
@@ -104,7 +104,7 @@ export function columnFacts(item) {
 
 /**
  * Map a youtubei.js music Search result (or a plain array of items) to
- * Beatnova Tracks. Pure + exported for unit tests with fixtures.
+ * Loptune Tracks. Pure + exported for unit tests with fixtures.
  */
 export function parseMusicSearchResults(result, { limit = 30 } = {}) {
   let items = [];
@@ -151,7 +151,7 @@ export function parseMusicSearchResults(result, { limit = 30 } = {}) {
 // ---------------------------------------------------------------------------
 // Catalog browsing (grouped search, artist/album pages, explore, lyrics).
 // Pure parsers below take youtubei.js result objects (or plain fixtures
-// with the same fields) and return plain Beatnova shapes; the provider
+// with the same fields) and return plain Loptune shapes; the provider
 // methods further down do the fetching. Parsing is defensive throughout:
 // Text objects vs strings, thumbnail arrays vs MusicThumbnail.contents,
 // and missing fields are all normal in Innertube responses.
@@ -245,7 +245,7 @@ function dedupeById(list) {
 }
 
 /**
- * One youtubei.js item -> Beatnova Track (same shape as
+ * One youtubei.js item -> Loptune Track (same shape as
  * parseMusicSearchResults), or null if it is not a playable song/video.
  * defaults fill artist/album/artwork the item itself may lack (album
  * track lists, artist top songs). allowUnknown is for album contents,
@@ -966,11 +966,11 @@ export async function resolveStreamCandidates(candidates, probe) {
         err.probeStatus = verdict.status;
         throw err;
       }
-      console.info(`[Beatnova/YTM] ${client}: OK${result.itag ? ` itag ${result.itag}` : ''}${result.muxed ? ' (muxed)' : ''}, probe ${verdict.status}`);
+      console.info(`[Loptune/YTM] ${client}: OK${result.itag ? ` itag ${result.itag}` : ''}${result.muxed ? ' (muxed)' : ''}, probe ${verdict.status}`);
       diagnostics.record(`stream:${client}`, true, `itag ${result.itag ?? '?'}${result.muxed ? ' muxed' : ''}, probe ${verdict.status}`);
       return { ...result, client };
     } catch (err) {
-      console.info(`[Beatnova/YTM] ${client}: failed — ${err?.message ?? err}`);
+      console.info(`[Loptune/YTM] ${client}: failed — ${err?.message ?? err}`);
       diagnostics.record(`stream:${client}`, false, String(err?.message ?? err));
       failures.push({ client, error: err });
     }
@@ -1111,7 +1111,7 @@ export const youtubeMusicProvider = {
           });
           page.topTracks = dedupeById([...page.topTracks, ...extra]).slice(0, 20);
         } catch (err) {
-          console.info(`[Beatnova/YTM] artist top songs top-up failed — ${err?.message ?? err}`);
+          console.info(`[Loptune/YTM] artist top songs top-up failed — ${err?.message ?? err}`);
         }
       }
       return catalogStore(cacheKey, page);
@@ -1122,7 +1122,7 @@ export const youtubeMusicProvider = {
 
   /**
    * Album page: { id, title, artist, artwork, year, tracks } with
-   * playable Beatnova tracks. Same guard behavior as getArtistPage.
+   * playable Loptune tracks. Same guard behavior as getArtistPage.
    */
   async getAlbumPage(albumId) {
     if (!String(albumId ?? '').trim()) throw new Error('Album id is required');
@@ -1160,7 +1160,7 @@ export const youtubeMusicProvider = {
       if (sections.length) return catalogStore('trending', sections);
     } catch (err) {
       exploreError = err;
-      console.info(`[Beatnova/YTM] explore failed — ${err?.message ?? err} (falling back to curated searches)`);
+      console.info(`[Loptune/YTM] explore failed — ${err?.message ?? err} (falling back to curated searches)`);
     }
     const seeds = [
       ['Moroccan music trending', 'Moroccan trending'],
@@ -1280,7 +1280,7 @@ export const youtubeMusicProvider = {
       visitorData = await ensureVisitorData(fetchImpl);
     } catch (err) {
       diagnostics.record('visitor-session', false, String(err?.message ?? err));
-      console.info(`[Beatnova/YTM] visitor session: failed — ${err?.message ?? err} (continuing without)`);
+      console.info(`[Loptune/YTM] visitor session: failed — ${err?.message ?? err} (continuing without)`);
     }
 
     for (let round = 0; round < 2; round++) {
@@ -1298,13 +1298,13 @@ export const youtubeMusicProvider = {
         // UNPLAYABLE/ERROR answers don't get a second round.
         const sessionProblem = err.loginRequired || err.probeRefused;
         if (round === 0 && sessionProblem && !err.definitive) {
-          console.info('[Beatnova/YTM] session refused — refreshing visitorData and retrying once');
+          console.info('[Loptune/YTM] session refused — refreshing visitorData and retrying once');
           try {
             visitorData = await ensureVisitorData(fetchImpl, { refresh: true });
             await getInnertube(mode, { fresh: true, visitorData }).catch(() => null);
             continue;
           } catch (refreshErr) {
-            console.info(`[Beatnova/YTM] visitor refresh failed — ${refreshErr?.message ?? refreshErr}`);
+            console.info(`[Loptune/YTM] visitor refresh failed — ${refreshErr?.message ?? refreshErr}`);
           }
         }
         throw new Error(classifyYtmError(err));

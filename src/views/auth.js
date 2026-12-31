@@ -53,9 +53,9 @@ export function auth({ profiles, state, authProviders, isDesktop }) {
   const creating = state.authCreate || !profiles.list.length;
   return `
     <div class="auth">
-      <div class="auth-art" aria-hidden="true">${logo(100)}<p>${TAGLINE}</p></div>
+      <div class="auth-art" aria-hidden="true">${logo(320, 'sit')}<p>${TAGLINE}</p></div>
       <main class="auth-panel"><div class="auth-inner">
-        <div class="brand">${logo(36)}<b>${NAME}</b></div>
+        <div class="brand">${logo(32)}<b>${NAME}</b></div>
         ${state.authError ? `<p class="auth-error" role="alert">${icon('alert', 18)}<span>${esc(state.authError)}</span></p>` : ''}
         ${creating ? create(profiles, authProviders, state, isDesktop) : picker(profiles)}
       </div></main>

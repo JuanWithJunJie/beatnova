@@ -1,11 +1,10 @@
-import { esc, greeting, fmtTime } from '../ui/html.js';
+import { esc, greeting } from '../ui/html.js';
 import { getGenre, DEFAULT_SHELVES } from '../catalog.js';
 import {
   art, playlistArt, likedArt, link, entityPlay, entityCard, shelf, skeleton, trackCards, artistCard, albumCard,
 } from '../ui/components.js';
 import { summarize } from '../events.js';
 import { icon } from '../ui/icons.js';
-import { artistLink } from '../ui/components.js';
 
 /** Artists played or liked most, best first: the seed for personal shelves. */
 export function favoriteArtists(store, count = 2) {
@@ -83,23 +82,12 @@ function recommendations(ctx, cards) {
   return parts.join('');
 }
 
-/** The song you are on, as a poster across the page. */
+/** Lop on the music bars, under the greeting. Pressing the scene plays. */
 export function hero(ctx) {
-  const { player, store, profiles } = ctx;
-  const track = player.queue.current ?? store.recents[0];
-  const hello = `${greeting(new Date().getHours())}, ${esc(profiles.active?.name ?? '')}`;
-  if (!track) {
-    return `<section class="hero empty-hero"><div class="hero-label"><p>${hello}</p><h1 class="medium">Put something on</h1>
-      <div class="hero-acts"><button class="btn btn-primary" data-act="toggle">${icon('play', 18)}Play today’s top songs</button><a class="btn" href="#/search">Find a song</a></div></div></section>`;
-  }
-  const isNow = player.queue.current?.id === track.id;
-  const at = isNow && !player.isPlaying() ? player.position() : 0;
-  const long = track.title.length > 26 ? 'long' : track.title.length > 13 ? 'medium' : 'short';
-  return `<section class="hero" data-track="${esc(track.id)}">
-    ${art(track.artwork, { size: 1000, cls: 'hero-art', eager: true, fallback: track.live ? 'radio' : 'music' })}
-    <div class="hero-label"><p>${hello}</p><h1 class="${long}">${esc(track.title)}</h1><p class="hero-by">${track.live ? `${esc(track.artist)}, live radio` : artistLink(track)}</p>
-      <div class="hero-acts"><button class="btn btn-primary" data-act="${isNow ? 'toggle' : 'play-list'}" ${isNow ? 'data-main-play' : `data-list="${ctx.list([track])}" data-index="0"`}><span class="i-play">${icon('play', 18)}</span><span class="i-pause">${icon('pause', 18)}</span><span class="when-off">${at > 5 ? `Continue at ${fmtTime(at * 1000)}` : 'Play'}</span><span class="when-on">Pause</span></button>
-        ${track.live ? '' : `<button class="btn" data-act="open-karaoke" ${isNow ? '' : 'disabled'}>${icon('mic', 18)}Sing along</button>`}</div></div></section>`;
+  const track = ctx.player.queue.current;
+  return `<section class="hello"><h1>${greeting(new Date().getHours())}, ${esc(ctx.profiles.active?.name ?? '')}</h1>
+    <button class="scene" data-act="toggle" data-main-play aria-label="Play"><canvas data-scene></canvas>
+      <span class="scene-tip">${icon('play', 18)}${track ? 'Play' : 'Play today’s top songs'}</span></button></section>`;
 }
 
 export function home(ctx) {

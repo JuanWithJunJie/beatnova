@@ -1,4 +1,4 @@
-// Beatnova desktop shell (Tauri v2). The whole app is the web frontend in
+// Loptune desktop shell (Tauri v2). The whole app is the web frontend in
 // ../src — this binary just hosts it in a native window, plus one command:
 //
 // `ytm_fetch` is the desktop transport for YouTube Music (Innertube).
@@ -153,5 +153,5 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![ytm_fetch, rpc::rpc_set, rpc::rpc_clear, rpc::rpc_status])
         .run(tauri::generate_context!())
-        .expect("error while running Beatnova");
+        .expect("error while running Loptune");
 }

@@ -8,8 +8,8 @@
 // Pure/testable; storage and clock are injected.
 
 export const MAX_EVENTS = 2000;
-export const EVENTS_FORMAT = 'beatnova-listening-data';
-export const eventsKey = (profileId) => `beatnova.events.${profileId}`;
+export const EVENTS_FORMAT = 'loptune-listening-data';
+export const eventsKey = (profileId) => `loptune.events.${profileId}`;
 
 export const EVENT_TYPES = Object.freeze([
   'play_started', 'play_completed', 'skip', 'like', 'unlike',

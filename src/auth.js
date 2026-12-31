@@ -12,7 +12,7 @@
 // token; when a token expires the user signs in again. Guest sessions
 // carry no token at all.
 
-export const SESSION_KEY = 'beatnova.session.v1';
+export const SESSION_KEY = 'loptune.session.v1';
 
 const PROVIDERS = {
   discord: {

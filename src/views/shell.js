@@ -1,15 +1,16 @@
-// The frame around every page: sidebar, top bar, player bar, side panel
+// The frame around every page: top bar, sidebar, side panel, player bar
 // and the full screen player.
 
 import { esc } from '../ui/html.js';
 import { icon, logo } from '../ui/icons.js';
+import { lop } from '../ui/logo.js';
 import { art, artistLink, likeButton, playPause } from '../ui/components.js';
 import { parsePlainLyrics } from '../lyrics.js';
 import { NAME } from '../brand.js';
 import { avatar } from './auth.js';
 
 const NAV = [['home', 'Home', '#/home'], ['search', 'Explore', '#/search'], ['charts', 'Charts', '#/charts'], ['radio', 'Radio', '#/radio'], ['sound', 'Your sound', '#/sound']];
-const NAV_ICONS = { sound: 'rewind' };
+const NAV_ICONS = { sound: 'headphones' };
 const navLinks = (extra = []) => [...NAV, ...extra].map(([name, label, href]) => `
   <a class="nav-item" data-nav="${name}" href="${href}" title="${label}">${icon(NAV_ICONS[name] ?? name, 22)}<span>${label}</span></a>`).join('');
 
@@ -24,7 +25,7 @@ const transport = (big) => `
     ${btn('next', 'next', 'Next', '', big ? 28 : 22)}
     <button class="icon-btn" data-act="repeat" data-on="repeat" aria-pressed="false" aria-label="Repeat" title="Repeat"><span class="i-all">${icon('repeat', 20)}</span><span class="i-one">${icon('repeatOne', 20)}</span></button>
   </div>`;
-const strip = '<div class="wave" data-wave role="slider" tabindex="0" aria-label="Position in song" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><i></i></div>';
+const strip = '<div class="wave" data-wave role="slider" tabindex="0" aria-label="Position in song" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><i></i><span class="runner" data-runner></span></div>';
 const wave = `
   <div class="seek"><time data-now>0:00</time>${strip}<time data-total>0:00</time></div>`;
 
@@ -32,28 +33,29 @@ const sleepButton = `<button class="icon-btn" data-act="sleep-menu" data-on="sle
 
 export const shell = () => `
   <div class="layout" id="layout">
-    <aside class="sidebar">
-      <div class="brand"><a href="#/home" aria-label="${NAME} home">${logo(34)}<b>${NAME}</b></a>
-        <button class="icon-btn" data-act="toggle-sidebar" aria-label="Resize sidebar" title="Resize sidebar">${icon('panel', 20)}</button></div>
+    <header class="topbar">
+      <a class="brand" href="#/home" aria-label="${NAME} home">${logo(32)}<b>${NAME}</b></a>
+      <div class="topmid">
+        ${btn('back', 'chevronLeft', 'Back')}${btn('forward', 'chevronRight', 'Forward')}
+        <label class="searchbox">${icon('search', 24)}
+          <input id="search" data-input="search" type="search" placeholder="What do you want to hear?" autocomplete="off" spellcheck="false" aria-label="Search" />
+          <kbd>/</kbd></label>
+      </div>
+      <div class="topend">
+        <button class="icon-btn theme-toggle" data-act="toggle-theme" aria-label="Switch to White theme" title="Switch to White theme">${icon('contrast', 24)}</button>
+        <button class="profile-btn" id="profile-btn" data-act="profile-menu" aria-haspopup="menu" aria-label="Your profile"></button>
+      </div>
+    </header>
+    <aside class="sidebar frame">
       <nav aria-label="Main">${navLinks()}</nav>
       <div class="library" id="library"></div>
+      <button class="fold" data-act="toggle-sidebar" aria-label="Resize sidebar" title="Resize sidebar">${icon('chevronLeft', 18)}<span>Smaller</span></button>
     </aside>
-    <div class="main" id="main">
-      <header class="topbar">
-        ${btn('back', 'chevronLeft', 'Back')}${btn('forward', 'chevronRight', 'Forward')}
-        <label class="searchbox">${icon('search', 20)}
-          <input id="search" data-input="search" type="search" placeholder="Songs, artists or albums" autocomplete="off" spellcheck="false" aria-label="Search" />
-          <kbd>/</kbd></label>
-        <button class="icon-btn theme-toggle" data-act="toggle-theme" aria-label="Switch to White theme" title="Switch to White theme">${icon('contrast', 20)}</button>
-        <button class="profile-btn" id="profile-btn" data-act="profile-menu" aria-haspopup="menu" aria-label="Your profile"></button>
-      </header>
-      <main id="view" tabindex="-1"></main>
-    </div>
-    <aside class="panel" id="panel" aria-label="Now playing" hidden></aside>
+    <div class="main frame" id="main"><main id="view" tabindex="-1"></main></div>
+    <aside class="panel frame" id="panel" aria-label="Now playing" hidden></aside>
     <footer class="player" aria-label="Player">
-      ${strip}
       <div class="now" data-now-playing></div>
-      <div class="center"><time data-now>0:00</time>${transport(false)}<time data-total>0:00</time></div>
+      ${transport(false)}
       <div class="extras">
         ${sleepButton}
         <button class="icon-btn" data-act="panel" data-value="lyrics" data-on="lyrics" aria-pressed="false" aria-label="Lyrics" title="Lyrics">${icon('lyrics', 20)}</button>
@@ -63,6 +65,7 @@ export const shell = () => `
         ${btn('open-karaoke', 'mic', 'Karaoke')}
         ${btn('open-stage', 'expand', 'Full screen player')}
       </div>
+      ${wave}
     </footer>
     <nav class="tabs" aria-label="Main">${[...NAV.filter(([n]) => n !== 'sound'), ['library', 'Library', '#/library']].map(([name, label, href]) => `
       <a class="nav-item" data-nav="${name}" href="${href}">${icon(name, 22)}<span>${label}</span></a>`).join('')}</nav>
@@ -118,16 +121,24 @@ const queueRow = (ctx, { track, pos }) => `
     <button class="icon-btn" data-act="queue-menu" data-value="${pos}" aria-haspopup="menu" aria-label="More options for ${esc(track.title)}">${icon('more', 18)}</button>
   </div>`;
 
+/** The song that is on, big, at the top of the side panel. */
+const playingCard = (ctx, track, source) => `
+  <div class="panel-song">${art(track.artwork, { size: 600, eager: true, fallback: track.live ? 'radio' : 'music' })}
+    <div class="panel-title"><div><h2>${esc(track.title)}</h2><p>${track.live ? `${esc(track.artist)}, live` : artistLink(track)}</p></div>
+      <span data-list="queue" data-index="${ctx.player.queue.index}">${likeButton(ctx, track, 24)}</span></div>
+    ${track.live ? '' : `<button class="btn wide" data-act="open-karaoke">${icon('mic', 18)}Sing along</button>`}
+    ${source?.label ? `<p class="note">From ${esc(source.label)}</p>` : ''}</div>`;
+
 function queueTab(ctx) {
   const { queue, source } = ctx.player;
   const items = queue.upcoming();
-  if (!items.length) return '<p class="nothing">Your queue is empty. Play something, or choose Add to queue in any song menu.</p>';
+  if (!items.length) return `<div class="empty">${lop('sleep', 5)}<h2>Lop is asleep</h2><p>Play a song to wake her up. It shows up here with what comes next.</p></div>`;
   const now = items.find((i) => i.isCurrent);
   const later = items.filter((i) => i.pos > queue.index);
   return `
-    ${now ? `<h3>Now playing${source?.label ? ` <small>from ${esc(source.label)}</small>` : ''}</h3>${queueRow(ctx, now)}` : ''}
+    ${now ? playingCard(ctx, now.track, source) : ''}
     ${later.length ? `<h3>Next up <button class="text-btn" data-act="queue-clear">Clear</button></h3>${later.slice(0, 100).map((i) => queueRow(ctx, i)).join('')}`
-      : `<p class="nothing">${ctx.settings.autoplay ? 'Nothing queued. ${NAME} will continue with similar songs.' : 'Nothing else queued.'}</p>`}`;
+      : `<p class="nothing">${ctx.settings.autoplay ? `Nothing queued. ${NAME} will continue with similar songs.` : 'Nothing else queued.'}</p>`}`;
 }
 
 export function panel(ctx) {
@@ -135,12 +146,11 @@ export function panel(ctx) {
   const track = ctx.player.queue.current;
   return `
     <div class="panel-head">
-      <div class="seg" role="group" aria-label="Side panel">${[['queue', 'Queue'], ['lyrics', 'Lyrics']].map(([value, label]) => `
+      <div class="seg" role="group" aria-label="Side panel">${[['queue', 'Playing'], ['lyrics', 'Lyrics']].map(([value, label]) => `
         <button data-act="panel-tab" data-value="${value}" aria-pressed="${tab === value}">${label}</button>`).join('')}</div>
       ${btn('close-panel', 'x', 'Close panel')}</div>
     ${tab === 'lyrics' && track ? lyricTools(ctx) : ''}
     <div class="panel-body ${tab}" ${tab === 'lyrics' ? 'data-lyrics' : ''}>
-      ${tab === 'lyrics' && track ? `<div class="panel-song">${art(track.artwork, { size: 600, eager: true })}<b>${esc(track.title)}</b><small>${artistLink(track)}</small></div>` : ''}
       ${tab === 'lyrics' ? lyrics(ctx) : queueTab(ctx)}
     </div>`;
 }
@@ -153,8 +163,8 @@ export function stage(ctx) {
       <div>${sing ? lyricTools(ctx) : ''}<button class="chip" data-act="toggle-karaoke" aria-pressed="${sing}">${icon('mic', 16)}Karaoke</button>${sleepButton}${btn('close-stage', 'chevronDown', 'Close full screen player', '', 26)}</div></div>`;
   const like = track ? `<span data-list="queue" data-index="${ctx.player.queue.index}">${likeButton(ctx, track, 26)}<button class="icon-btn" data-act="track-menu" aria-haspopup="menu" aria-label="More options">${icon('more', 24)}</button></span>` : '';
   if (sing) {
-    return `<div class="sing-back" aria-hidden="true">${art(track?.artwork, { size: 800, eager: true })}</div>${top}
-    <div class="sing" data-sing>${singing(ctx)}</div>
+    return `${top}
+    <div class="sing"><div class="sing-lines" data-sing>${singing(ctx)}</div><span class="jumper" data-jumper aria-hidden="true" hidden>${lop('sit', 4)}</span></div>
     <div class="sing-foot"><div class="now-text"><b>${esc(track?.title)}</b><small>${esc(track?.artist)}</small></div>${transport(false)}${wave}</div>`;
   }
   return `${top}
@@ -171,7 +181,7 @@ export function singing(ctx) {
   const l = ctx.state.lyrics;
   if (!l?.synced) {
     const waiting = !l || l.status === 'loading';
-    return `<div class="sing-none"><h2>${waiting ? 'Finding the words' : 'No timed words for this one'}</h2><p>${waiting ? '' : l.plain ? 'The lyrics exist, but nobody has timed them yet, so they cannot follow the song.' : 'Try another song. Well-known ones usually have them.'}</p></div>`;
+    return `<div class="sing-none">${lop(waiting ? 'sit' : 'sleep', 7)}<h2>${waiting ? 'Finding the words' : 'No timed words for this one'}</h2><p>${waiting ? '' : l.plain ? 'The lyrics exist, but nobody has timed them yet, so they cannot follow the song.' : 'Try another song. Well-known ones usually have them.'}</p></div>`;
   }
   const at = ctx.state.singLine ?? -1;
   const shown = [at - 1, at, at + 1, at + 2].filter((i) => i >= 0 && l.synced[i]);

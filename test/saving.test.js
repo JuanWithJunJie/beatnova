@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, memoryStorage } from '../src/store.js';
 import { Profiles, libraryKey } from '../src/profiles.js';
+import { moveSavedData } from '../src/moved.js';
 import { Queue } from '../src/player/queue.js';
 import { saveSessionState, loadSessionState, sessionKey } from '../src/session.js';
 
@@ -102,4 +103,49 @@ test('the queue, song and second come back, and leave with the profile', () => {
   assert.equal(loadSessionState(storage, key), null);
   profiles.remove(profiles.activeId);
   assert.equal(storage.getItem(key), null);
+});
+
+test('music saved under the old name moves to the new one, once', () => {
+  const storage = memoryStorage();
+  storage.setItem('beatnova.profiles.v1', JSON.stringify({ activeId: 'p1', profiles: [{ id: 'p1', name: 'Sam' }] }));
+  storage.setItem('beatnova.library.p1', JSON.stringify({ liked: [song('a')], playlists: [{ id: 'l', name: 'Night drive', tracks: [song('b')] }] }));
+  storage.setItem('beatnova.settings.v1', '{"theme":"light"}');
+  storage.setItem('loptune.settings.v1', '{"theme":"dark"}');
+  storage.setItem('something.else', 'x');
+  assert.equal(moveSavedData(storage), 2);
+  const profiles = new Profiles(storage);
+  assert.equal(profiles.active.name, 'Sam');
+  const store = new Store(storage, libraryKey('p1'));
+  assert.equal(store.isLiked('a'), true);
+  assert.equal(store.playlists[0].name, 'Night drive');
+  assert.equal(storage.getItem('loptune.settings.v1'), '{"theme":"dark"}'); // the newer one stays
+  assert.equal(storage.getItem('beatnova.library.p1'), null);
+  assert.equal(storage.getItem('something.else'), 'x');
+  assert.equal(moveSavedData(storage), 0);
+});
+
+test('moving on a device with no room keeps the music either way', () => {
+  const storage = memoryStorage();
+  storage.setItem('beatnova.library.p1', 'music');
+  const { setItem } = storage;
+  storage.setItem = (k, v) => { if (storage.length) throw new Error('full'); setItem(k, v); };
+  assert.equal(moveSavedData(storage), 1);
+  assert.equal(storage.getItem('loptune.library.p1'), 'music');
+
+  const stuck = memoryStorage();
+  stuck.setItem('beatnova.library.p1', 'music');
+  const put = stuck.setItem;
+  stuck.setItem = (k, v) => { if (k.startsWith('loptune.')) throw new Error('blocked'); put(k, v); };
+  assert.equal(moveSavedData(stuck), 0);
+  assert.equal(stuck.getItem('beatnova.library.p1'), 'music');
+});
+
+test('a backup made before the new name still opens', () => {
+  const old = new Store(memoryStorage(), 'k');
+  old.toggleLike(song('a'));
+  const text = old.exportBackup().replace('loptune-library', 'beatnova-library');
+  assert.notEqual(text, old.exportBackup());
+  const store = new Store(memoryStorage(), 'k');
+  store.importBackup(text);
+  assert.equal(store.isLiked('a'), true);
 });

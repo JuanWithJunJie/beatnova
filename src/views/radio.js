@@ -24,6 +24,6 @@ export function radio(ctx, { id }) {
         <a class="chip" href="#/radio/${tag}" ${tag === wanted ? 'aria-current="page"' : ''}>${name}</a>`).join('')}</div>
       <section class="section"><div class="section-head"><h2>${esc(label)}</h2></div>
         ${ctx.slot(meta.key, load, (stations) => (stations.length ? trackList(ctx, stations, meta, { album: false })
-          : empty('radio', 'No stations here', 'Try another style, country or name.')), skeleton.rows)}</section>
+          : empty('No stations here', 'Try another style, country or name.')), skeleton.rows)}</section>
     </div>`;
 }

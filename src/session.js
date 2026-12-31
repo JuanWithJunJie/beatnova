@@ -2,7 +2,7 @@
 // profile, apart from the library, because it changes every few seconds.
 // Pure/testable; storage is injected.
 
-export const sessionKey = (profileId) => `beatnova.session.${profileId}`;
+export const sessionKey = (profileId) => `loptune.session.${profileId}`;
 const MAX_TRACKS = 200;
 
 export function saveSessionState(storage, key, { queue, position = 0, source = null }) {

@@ -1,9 +1,9 @@
-# Beatnova providers
+# Loptune providers
 
-Beatnova's core never talks to a music service directly. Everything goes
+Loptune's core never talks to a music service directly. Everything goes
 through **providers** — small modules that search a catalog and hand back
 playable tracks. This is the main contribution surface: adding a provider
-adds a whole catalog to Beatnova without touching the player, queue, or UI.
+adds a whole catalog to Loptune without touching the player, queue, or UI.
 
 ## The interface
 
@@ -23,7 +23,7 @@ export const myProvider = {
   // Required: resolve a playable stream URL for a track.
   async getStreamUrl(track) { return track.streamUrl; },
 
-  // Optional: curated home rows. Beatnova's home uses search seeds today.
+  // Optional: curated home rows. Loptune's home uses search seeds today.
   async homeSection(seed, { limit = 18, signal } = {}) { /* ... */ },
 };
 ```
@@ -57,7 +57,7 @@ with your tracks automatically.
 
 Rules that keep the app honest and robust:
 
-- **Full songs only.** Beatnova has no previews. If your source only
+- **Full songs only.** Loptune has no previews. If your source only
   exposes short clips, it does not belong here; never present a preview
   as a full song.
 - **Stable ids.** Liked songs and playlists persist track metadata by id.
@@ -82,7 +82,7 @@ One provider failing never sinks search; its error is shown honestly.
 
 ### YouTube Music provider + CORS matrix
 
-Innertube endpoints send no CORS headers, so *where* Beatnova runs
+Innertube endpoints send no CORS headers, so *where* Loptune runs
 decides how (or whether) this provider works:
 
 | Runtime | How it connects | Full songs? |
@@ -112,7 +112,7 @@ no GPL code copied):
    and refused URLs fall through to the next client. If the whole
    chain is session-refused (`LOGIN_REQUIRED` / CDN 403), the visitor
    session is replaced once and the chain retries.
-4. Per-client attempts log to the console as `[Beatnova/YTM] CLIENT: …`,
+4. Per-client attempts log to the console as `[Loptune/YTM] CLIENT: …`,
    are recorded in Settings > Diagnostics (copyable, no tokens/stream
    URLs), and `npm run test:live` prints the winning client.
 
@@ -138,7 +138,7 @@ login/cookie handling), caches searches (5 min) and stream URLs
 and its failures are visible in Settings → Diagnostics.
 
 > **ToS note:** accessing YouTube Music via Innertube may violate
-> YouTube's Terms of Service. Beatnova is not affiliated with, funded,
+> YouTube's Terms of Service. Loptune is not affiliated with, funded,
 > authorized, or endorsed by YouTube or Google.
 
 ## Wanted providers (good first contributions)

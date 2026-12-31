@@ -19,7 +19,7 @@ test('playing activity: Listening type, title/artist, cover, progress timestamps
   assert.equal(a.assets.large_text, 'MUDBOY');
   assert.equal(a.timestamps.start, now / 1000 - 93);
   assert.equal(a.timestamps.end, now / 1000 - 93 + 147);
-  assert.equal(a.buttons[0].label, 'Get Beatnova');
+  assert.equal(a.buttons[0].label, 'Get Loptune');
 });
 
 test('paused activity: no timestamps, Paused in state', () => {
@@ -34,9 +34,9 @@ test('no track or no title means clear', () => {
   assert.equal(buildActivity({}), null);
 });
 
-test('missing artwork falls back to the beatnova asset key', () => {
+test('missing artwork falls back to the logo', () => {
   const a = buildActivity({ track: { ...track, artwork: '' }, playing: true, duration: 10 });
-  assert.equal(a.assets.large_image, 'beatnova');
+  assert.match(a.assets.large_image, /^https:\/\/.*logo-512\.png$/);
 });
 
 test('long titles/artists truncate to Discord 128-char cap', () => {

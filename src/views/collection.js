@@ -51,13 +51,13 @@ export function liked(ctx) {
       ${tracks.length ? `
         <div class="actions">${entityPlay('liked', 'songs', 'Liked songs', 'play-big', 26)}${shuffle('liked', 'songs', 'Liked songs')}</div>
         ${table(ctx, tracks, { key: 'liked:songs', label: 'Liked songs' })}`
-        : empty('heart', 'No liked songs yet', 'Press the heart on any song and it lands here.', findMusic)}
+        : empty('No liked songs yet', 'Press the heart on any song and it lands here.', findMusic)}
     </div>`;
 }
 
 export function playlist(ctx, { id }) {
   const p = ctx.store.getPlaylist(id);
-  if (!p) return empty('music', 'That playlist is gone', 'It may have been deleted.', '<a class="btn btn-primary" href="#/home">Go home</a>');
+  if (!p) return empty('That playlist is gone', 'It may have been deleted.', '<a class="btn btn-primary" href="#/home">Go home</a>');
   return `
     <div class="page">
       ${header({ cover: playlistArt(p, { size: 500, eager: true }), type: 'Playlist', title: p.name, about: p.description, sub: total(p.tracks) })}
@@ -68,7 +68,7 @@ export function playlist(ctx, { id }) {
         <button class="btn btn-danger" data-act="delete-playlist" data-id="${esc(id)}">${icon('trash', 18)}Delete playlist</button>
       </div>
       ${p.tracks.length ? table(ctx, p.tracks, { key: `playlist:${id}`, label: p.name, playlistId: id })
-        : empty('music', 'This playlist is empty', 'Find a song, open its menu and choose Add to playlist.', findMusic)}
+        : empty('This playlist is empty', 'Find a song, open its menu and choose Add to playlist.', findMusic)}
     </div>`;
 }
 
@@ -81,7 +81,7 @@ export function history(ctx) {
         <div class="actions">${entityPlay('history', 'all', 'Recently played', 'play-big', 26)}
           <button class="btn btn-danger" data-act="clear-history">Clear history</button></div>
         ${trackList(ctx, tracks, { key: 'history:all', label: 'Recently played' })}`
-        : empty('clock', 'Nothing played yet', 'Songs you play show up here so you can find them again.', findMusic)}
+        : empty('Nothing played yet', 'Songs you play show up here so you can find them again.', findMusic)}
     </div>`;
 }
 
@@ -96,7 +96,7 @@ export function album(ctx, { id }) {
       <button class="btn" data-act="save-album" data-id="${esc(id)}" aria-pressed="${ctx.store.isAlbumSaved(id)}">${ctx.store.isAlbumSaved(id) ? `${icon('check', 18)}Saved` : `${icon('plus', 18)}Save album`}</button>
     </div>
     ${a.tracks.length ? trackList(ctx, a.tracks, { key: `album:${id}`, label: a.title }, { cover: false, album: false })
-      : empty('disc', 'No songs listed', 'The catalog has this album but none of its songs.')}`, skeleton.page)}</div>`;
+      : empty('No songs listed', 'The catalog has this album but none of its songs.')}`, skeleton.page)}</div>`;
 }
 
 export function artist(ctx, { id }) {

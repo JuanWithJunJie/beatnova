@@ -308,14 +308,14 @@ export function createActions(ctx) {
     },
     export: () => {
       const url = URL.createObjectURL(new Blob([ctx.store.exportBackup()], { type: 'application/json' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: `beatnova-library-${new Date().toISOString().slice(0, 10)}.json` });
+      const a = Object.assign(document.createElement('a'), { href: url, download: `loptune-library-${new Date().toISOString().slice(0, 10)}.json` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       toast('Backup downloaded');
     },
     'export-events': () => {
       const url = URL.createObjectURL(new Blob([ctx.events.exportJSON()], { type: 'application/json' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: 'beatnova-listening-data.json' });
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'loptune-listening-data.json' });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       toast('Listening data downloaded');
@@ -339,7 +339,7 @@ export function createActions(ctx) {
     // ---- profiles ----
     'profile-menu': (el) => openMenu(el, [
       { heading: ctx.profiles.active.name },
-      { label: 'Your sound', icon: 'rewind', run: () => ctx.go('#/sound') },
+      { label: 'Your sound', icon: 'headphones', run: () => ctx.go('#/sound') },
       { label: 'Profile', icon: 'user', run: () => ctx.go('#/settings/account') },
       { label: 'Settings', icon: 'settings', run: () => ctx.go('#/settings/playback') },
       'line',

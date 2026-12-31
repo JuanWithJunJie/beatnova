@@ -1,26 +1,35 @@
-// The mark: a record printed in dots, with a nova where the hole would be.
+// The mark: Lop, a pixel bunny with headphones. Drawn as text, one letter
+// a pixel: W is ink, G a softer ink, K and . are left open.
 
-/** Dots of the mark on an n by n grid: [x, y, r] in cells. Pure. */
-export function logoDots(n = 15) {
-  const mid = (n - 1) / 2;
-  const nova = (u, v) => Math.max(0, 1 - (Math.abs(u) ** 0.6 + Math.abs(v) ** 0.6) ** (1 / 0.6));
-  const dots = [];
-  for (let y = 0; y < n; y += 1) {
-    for (let x = 0; x < n; x += 1) {
-      const u = (x - mid) / mid; const v = (y - mid) / mid; const d = Math.hypot(u, v);
-      if (d > 1.02) continue;
-      const r = (0.98 - nova(u, v) ** 0.5 * 1.5 - (d < 0.9 ? 0 : 0.25)) * 0.56;
-      if (r > 0.07) dots.push([x + 0.5, y + 0.5, Number(r.toFixed(3))]);
-    }
-  }
-  return dots;
-}
-const circles = (n) => logoDots(n).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
-const cache = new Map();
+const EARS = ['...WW......WW...', '..WGGW....WGGW..', '..WGGW....WGGW..', '..WGGW....WGGW..', '..WWWW....WWWW..'];
+const face = (eyes) => ['..GGGGGGGGGGGG..', '.GGWWWWWWWWWWGG.', ...eyes, 'GGWWWWWKKWWWWWGG'];
+const OPEN = face(['GGWWKWWWWWWKWWGG', 'GGWWKWWWWWWKWWGG']);
+const SHUT = face(['GGWWWWWWWWWWWWGG', 'GGWKKKWWWWKKKWGG']);
+const CHIN = ['.GWWWWWWWWWWWWG.', '..WWWWWWWWWWWW..', '...WWWWWWWWWW...'];
+const FEET = [...CHIN, '...WWWWWWWWWW...', '...WWW....WWW...'];
+const side = (eye) => ['.........WW.WW..', '.........WW.WW..', '.........WW.WW..', '........GWWWWW..', '........GWWWWWW.', eye, '..WWWWWWGGWWWWWK', '.WWWWWWWWWWWWWW.', 'WWWWWWWWWWWWWW..'];
+const AWAKE = side('........GGWWKWW.');
 
-/** One color, currentColor, so it follows the theme. Small sizes get fewer, bigger dots. */
-export function logo(size = 32) {
-  const n = size < 28 ? 9 : size < 90 ? 13 : 21;
-  if (!cache.has(n)) cache.set(n, circles(n));
-  return `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 ${n} ${n}" fill="currentColor" aria-hidden="true" focusable="false">${cache.get(n)}</svg>`;
+export const BUNNY = Object.freeze({
+  head: [...EARS, ...OPEN, ...CHIN],
+  sit: [...EARS, ...OPEN, ...FEET],
+  blink: [...EARS, ...SHUT, ...FEET],
+  hop: [...AWAKE, 'WWWWWWWWWWWW....', '.WWWWWWWWWWW....', '.WWW....WWW.....', 'WWW......WWW....'],
+  land: [...AWAKE, 'WWWWWWWWWWWW....', '..WWWWWWWWW.....', '...WWW.WWW......', '....WW.WW.......'],
+  sleep: [...side('........GGWKKWW.'), 'WWWWWWWWWWWWW...', '.WWWWWWWWWWWWW..'],
+});
+
+/** One path for one letter of a drawing, moved by x, y and scaled. Runs are merged, so no seams show. Pure. */
+export const pixels = (rows, letter, { x = 0, y = 0, scale = 1 } = {}) => rows.map((row, r) => [...row.matchAll(new RegExp(`${letter}+`, 'g'))]
+  .map((m) => `M${x + m.index * scale} ${y + r * scale}h${m[0].length * scale}v${scale}h-${m[0].length * scale}z`).join('')).join('');
+
+const drawing = (rows, attrs, y = 0) => `<svg ${attrs} fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="${pixels(rows, 'W', { y })}"/><path opacity=".6" d="${pixels(rows, 'G', { y })}"/></svg>`;
+
+/** The mark in a square. One color, currentColor, so it follows the theme. Sharpest at 16, 32, 48... */
+export function logo(size = 32, pose = 'head') {
+  const rows = BUNNY[pose];
+  return drawing(rows, `class="logo" width="${size}" height="${size}" viewBox="0 0 16 16"`, Math.floor((16 - rows.length) / 2));
 }
+
+/** Lop on her own, cropped to the drawing: `scale` screen pixels to a pixel. */
+export const lop = (pose, scale = 2) => drawing(BUNNY[pose], `class="lop" width="${16 * scale}" height="${BUNNY[pose].length * scale}" viewBox="0 0 16 ${BUNNY[pose].length}"`);

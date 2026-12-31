@@ -1,5 +1,5 @@
 {
-  "description": "Beatnova — a free, open-source music player. Feel the beat. Own the music.",
+  "description": "Loptune — a free, open-source music player. Feel the beat. Own the music.",
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
     "vite": "^6.0.0"
@@ -8,10 +8,10 @@
     "node": ">=20"
   },
   "license": "MIT",
-  "name": "beatnova",
+  "name": "loptune",
   "repository": {
     "type": "git",
-    "url": "https://github.com/whoszyx/beatnova.git"
+    "url": "https://github.com/whoszyx/loptune.git"
   },
   "scripts": {
     "build": "vite build",
@@ -23,11 +23,10 @@
     "test:live": "node scripts/ytm-live.mjs"
   },
   "type": "module",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "dependencies": {
-    "@fontsource-variable/hanken-grotesk": "^6.0.2",
-    "@fontsource/redaction-35": "^6.0.1",
-    "@fontsource/redaction-50": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.2",
+    "@fontsource/jersey-10": "^6.0.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-opener": "^2.7.3",

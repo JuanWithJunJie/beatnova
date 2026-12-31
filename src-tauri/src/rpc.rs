@@ -85,7 +85,7 @@ fn queue() -> &'static Slot<Job> {
     QUEUE.get_or_init(|| {
         let slot = Slot::new();
         std::thread::Builder::new()
-            .name("beatnova-discord-rpc".into())
+            .name("loptune-discord-rpc".into())
             .spawn(worker)
             .expect("spawn rpc worker");
         slot
@@ -150,7 +150,7 @@ fn worker() {
 fn attempt(pipe: Option<Pipe>, activity: Job) -> Result<Option<Pipe>, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
-        .name("beatnova-discord-rpc-io".into())
+        .name("loptune-discord-rpc-io".into())
         .spawn(move || {
             let result = (|| {
                 let mut pipe = match pipe {
@@ -160,7 +160,7 @@ fn attempt(pipe: Option<Pipe>, activity: Job) -> Result<Option<Pipe>, String> {
                 let payload = json!({
                     "cmd": "SET_ACTIVITY",
                     "args": { "pid": std::process::id(), "activity": activity },
-                    "nonce": format!("beatnova-{}-{}", std::process::id(), nonce()),
+                    "nonce": format!("loptune-{}-{}", std::process::id(), nonce()),
                 });
                 write_frame(&mut pipe, 1, &payload)?;
                 Ok(pipe)

@@ -52,7 +52,7 @@ test('recents are newest-first, deduped and capped', () => {
 
 test('corrupt storage does not brick the store', () => {
   const storage = memoryStorage();
-  storage.setItem('beatnova.v1', '{not json');
+  storage.setItem('loptune.v1', '{not json');
   const store = new Store(storage);
   assert.equal(store.likedTracks().length, 0);
   assert.equal(store.toggleLike(song('itunes:9')), true);
@@ -96,7 +96,7 @@ test('playlists: description + createdAt default, persist, and update', () => {
 
 test('load migrates old playlists missing description/createdAt', () => {
   const storage = memoryStorage();
-  storage.setItem('beatnova.v1', JSON.stringify({
+  storage.setItem('loptune.v1', JSON.stringify({
     liked: [],
     playlists: [{ id: 'pl-old', name: 'Old One', tracks: [song('itunes:1')] }],
     recents: [],
@@ -173,7 +173,7 @@ test('playlistArtwork: first available track artwork or null', () => {
 test('local files saved by old versions are dropped, not left as dead rows', () => {
   const storage = memoryStorage();
   const local = { id: 'local:a.mp3:1:1', provider: 'local', title: 'A', artist: 'Me' };
-  storage.setItem('beatnova.v1', JSON.stringify({ liked: [local, song('itunes:1')], recents: [local], playlists: [{ id: 'p', name: 'Mix', tracks: [local, song('itunes:2')] }] }));
+  storage.setItem('loptune.v1', JSON.stringify({ liked: [local, song('itunes:1')], recents: [local], playlists: [{ id: 'p', name: 'Mix', tracks: [local, song('itunes:2')] }] }));
   const store = new Store(storage);
   assert.deepEqual(store.likedTracks().map((t) => t.id), ['itunes:1']);
   assert.deepEqual(store.recents, []);
@@ -203,8 +203,8 @@ test('backup: round trip merges and never removes; other files are refused', () 
   assert.deepEqual(b.importBackup(a.exportBackup()), { liked: 1, playlists: 1 });
   assert.equal(b.liked.size, 2);
   assert.equal(b.importBackup(a.exportBackup()).playlists, 0);
-  assert.throws(() => b.importBackup('{}'), /not a Beatnova backup/);
-  assert.throws(() => b.importBackup('nope'), /not a Beatnova backup/);
+  assert.throws(() => b.importBackup('{}'), /not a Loptune backup/);
+  assert.throws(() => b.importBackup('nope'), /not a Loptune backup/);
   b.clearLibrary();
   assert.equal(b.liked.size + b.playlists.length, 0);
 });

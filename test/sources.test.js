@@ -9,7 +9,7 @@ import { Queue } from '../src/player/queue.js';
 import { Store, memoryStorage } from '../src/store.js';
 import { DEFAULT_SETTINGS } from '../src/customize.js';
 import { soundOf } from '../src/stats.js';
-import { logoDots } from '../src/ui/logo.js';
+import { BUNNY, logo, pixels } from '../src/ui/logo.js';
 
 test('Audius songs become tracks, unplayable ones are dropped', () => {
   const raw = { id: 'x1', title: ' Tune ', duration: 100, user: { id: 'u', name: 'Ann' } };
@@ -116,10 +116,12 @@ test('Your sound adds up what was heard', () => {
   assert.equal(soundOf([], { now }).peakHour, null);
 });
 
-test('the logo is symmetrical at every size', () => {
-  for (const n of [9, 11, 13, 21]) {
-    const dots = logoDots(n);
-    const has = new Set(dots.map((d) => d.join()));
-    for (const [x, y, r] of dots) { assert.ok(has.has([n - x, y, r].join())); assert.ok(has.has([y, x, r].join())); }
+test('the bunny is drawn on a clean grid', () => {
+  for (const [pose, rows] of Object.entries(BUNNY)) {
+    assert.ok(rows.length <= 16, pose);
+    for (const row of rows) assert.match(row, /^[WGK.]{16}$/, pose);
   }
+  for (const row of [...BUNNY.head, ...BUNNY.sit]) assert.equal([...row].reverse().join(''), row); // looks straight at you
+  assert.equal(pixels(['.WW.'], 'W', { x: 1, y: 2, scale: 3 }), 'M4 2h6v3h-6z');
+  assert.match(logo(32), /viewBox="0 0 16 16"/);
 });
