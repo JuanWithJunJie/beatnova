@@ -1,74 +1,56 @@
-# Beatnova
+![Beatnova](assets/banner.svg)
 
-![Beatnova banner](assets/banner.svg)
+# Beatnova
 
 **Feel the beat. Own the music.**
 
-Beatnova is a free, open-source music player — desktop + web first, built
-around a **provider plugin architecture**: the core is a fast, beautiful
-player, and catalogs plug in as providers anyone can contribute.
+A free, open-source music player in strict black and white. Covers are printed
+in dots like an old poster, and the song you are playing is the only thing in
+color.
 
-No ads. No tracking. No password. Pick a name and press play; your library
-stays on your device.
+No ads. No tracking. No password. Pick a name and press play.
 
-> **Honest status:** Beatnova is **full songs only** — there are no
-> 30-second previews anywhere. The **YouTube Music provider**
-> (anonymous, unofficial Innertube) powers search, albums, artists,
-> charts and genres in the **desktop app** and in **web dev**
-> (`npm run dev`, via a dev proxy). A deployed web build can't call
-> Innertube (no CORS headers), so there **Audius** (full songs from
-> independent artists) and live **radio** play instead. YouTube can bot-block some IPs (datacenter/VPN) or
-> demand login/PO token at any time — failures show a clear error with
-> retry (Settings > Diagnostics has the exact stage that failed),
-> never a crash and never a preview. Using YouTube Music this way may
-> violate YouTube's Terms of Service; Beatnova is not affiliated with
-> YouTube or Google. Details: [docs/providers.md](docs/providers.md).
+[Features](#features) · [Get started](#get-started) · [Desktop app](#desktop-app) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#your-data-stays-with-you) · [Contribute](#contribute)
 
 ## Features
 
-- **Strictly black and white.** Black theme, White theme, or match your
-  device (top-bar switch, `T`, or Settings). Covers are
-  printed in black and white dots, and the song that is playing is the
-  only thing in color (Settings > Appearance to always show color).
-- **Full songs only** through the YouTube Music provider (desktop + web
-  dev): search any song, open any artist or album, play it all. No
-  previews, no 30-second clips.
-- **Home** with your recent songs, live top songs, the genres you choose
-  (Moroccan, Raï, Afrobeats, French rap and more) — and, once you have
-  listened, recommendations from your own listening: Continue listening,
-  your top tracks and artists this week, Jump back in, and Because you
-  listened to. Worked out on this device from your listening data;
-  nothing is sent anywhere (Settings > Your data to export or clear it).
-- **Explore and Charts**: grouped search, 18 genres, and Top 50 trending
-  full songs.
-- **Artist and album pages** that work on every host, with follow and save.
-- **Library**: playlists with covers, filter, sort and undo; saved albums;
-  followed artists; listening history.
-- **Player**: queue with drag to reorder, shuffle, repeat, sleep timer,
-  fades, speed, media keys, and similar songs when the queue ends.
-- **Karaoke** (`K`): lyrics fill word by word, with a count-in after
-  breaks. Songs from Audius can also have their vocals lowered.
-- **Full screen player** with synced lyrics; click a line to jump to it,
-  nudge the timing if it is off. Lyrics you opened work offline.
-- **Live radio**: thousands of stations by style, country or name.
-- **Your sound**: your minutes, top songs, artists and hours.
-- **Posters**: save any song as a printed-dot picture.
-- **Picks up where you left off**: queue, song and second.
-- **Profiles**: several people can share a device, each with their own
-  library. Discord sign-in built in, no setup
-  ([docs/auth.md](docs/auth.md)).
-- **Discord Rich Presence** (desktop): the song you are playing shows
-  on your Discord profile with cover and progress, like Spotify.
-  Toggle in Settings > Playback; needs the Discord desktop app open.
-- **Settings that do something**: Black, White or matching theme, spacing,
-  animations, home genres, backup and restore.
-- **Keyboard shortcuts** (press `?`), phone layout, reduced motion.
-- **No dead buttons**: a test fails if any control has no action.
+### Sing along
 
-## Quick start (web)
+- **Karaoke.** Press `K` and the words fill in as they are sung, with a
+  count-in before the singing starts.
+- **Synced lyrics.** Click a line to jump to it. If the timing is off, nudge it
+  and the fix is remembered. Lyrics you have opened also work offline.
+- **Lower vocals** on songs from Audius.
 
-Requires **Node.js 20+** (24 recommended). No native dependencies —
-`npm install` works on a plain Windows machine.
+### Find something to play
+
+- **Full songs only.** No 30-second previews anywhere.
+- **Search, charts and genres**, from Moroccan and Raï to Afrobeats, French rap
+  and jazz.
+- **Independent artists** from Audius, next to your search results.
+- **Live radio.** Stations from around the world, by style, country or name.
+
+### Make it yours
+
+- **Playlists** you can drag into order, liked songs, saved albums, followed
+  artists and history.
+- **Picks up where you left off:** the queue, the song and the second.
+- **Your sound.** Your minutes, top songs, top artists and favorite hours.
+- **Posters.** Save any song as a picture printed in dots.
+- **Profiles**, so several people can share one device. Discord sign-in is
+  optional.
+
+### A proper player
+
+- Queue you can reorder, shuffle, repeat, sleep timer, fades and speed.
+- More songs from the same artist when your queue ends.
+- Black theme, white theme, or match your device. Prefer covers in color?
+  Settings > Appearance.
+- Discord Rich Presence in the desktop app.
+
+## Get started
+
+You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
 git clone https://github.com/whoszyx/beatnova.git
@@ -79,114 +61,89 @@ npm run dev
 
 Open http://127.0.0.1:5173, make a profile and press play.
 
+### What plays where
+
+| | Desktop app | `npm run dev` | Hosted website |
+|---|---|---|---|
+| YouTube Music | Yes | Yes | No |
+| Audius | Yes | Yes | Yes |
+| Live radio | Yes | Yes | Yes |
+| Lyrics and karaoke | Yes | Yes | Yes |
+
+Browsers block a hosted website from reaching YouTube Music, so there the app
+uses Audius instead. YouTube can also refuse some connections, such as VPNs. If
+a song will not play, Settings > Diagnostics shows why.
+
+## Desktop app
+
+The desktop app is built with [Tauri](https://tauri.app). With Rust installed:
+
 ```bash
-npm test        # unit tests: queue, store, provider parsers, fallback
-npm run test:live  # live YouTube Music smoke test (network-dependent)
-npm run build   # production build into dist/
-node scripts/logo.mjs  # redraw the logo files from src/ui/logo.js
+npx tauri icon assets/logo.svg   # once, to make the icons
+npm run desktop                  # run it
+npm run desktop:build            # build an installer
 ```
 
-## Desktop
+GitHub can also build the Windows installer for you, with no Rust needed. Both
+ways are explained in [docs/desktop.md](docs/desktop.md).
 
-**Windows installer, no Rust needed:** the
-[Desktop workflow](.github/workflows/desktop.yml) builds it on GitHub.
-Once it is on the default branch: Actions tab → **Desktop (Windows)** →
-**Run workflow**, then download the `beatnova-windows-installer`
-artifact. Pushing a version tag (`v0.6.0`) also publishes a GitHub
-Release with the installer attached.
+## Keyboard shortcuts
 
-Build it yourself instead:
+| Key | Does | Key | Does |
+|---|---|---|---|
+| `Space` | Play or pause | `K` | Karaoke |
+| `N` | Next song | `Y` | Lyrics |
+| `P` | Previous song | `F` | Full screen player |
+| `Shift` + `→` | Forward 10 seconds | `Q` | Queue |
+| `Shift` + `←` | Back 10 seconds | `L` | Like the song |
+| `Shift` + `↑` | Volume up | `S` | Shuffle |
+| `Shift` + `↓` | Volume down | `R` | Repeat |
+| `M` | Mute | `T` | Black or white theme |
+| `/` | Search | `?` | Show this list |
+
+## Your data stays with you
+
+There is no Beatnova server. Your likes, playlists, history and queue are saved
+on your device, separately for each profile, and they stay there when you sign
+out.
+
+There is no password either, so anyone using the same device can open any
+profile on it. To move to another device, download a backup in Settings > Your
+data and restore it on the other one. You can export or delete everything from
+the same page.
+
+## Contribute
+
+Built with Vite and vanilla JavaScript, no framework.
 
 ```bash
-npm install
-npx tauri icon assets/logo.svg   # mono icon set (once)
-npm run desktop                  # dev window (needs Rust + platform webview)
-npm run desktop:build            # installer
+npm test         # run the tests
+npm run build    # build the website into dist/
 ```
 
-Prerequisites (Rust, WebView2 on Windows, …) and current status:
-[docs/desktop.md](docs/desktop.md). Sign-in (device profiles, optional
-Discord): [docs/auth.md](docs/auth.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to help, and the ground rules
+- [docs/providers.md](docs/providers.md): add a new music source
+- [docs/auth.md](docs/auth.md): profiles and Discord sign-in
 
-## Your data and privacy
+### Ideas for later
 
-There is no Beatnova server, no account sync and no tracking. Each
-profile's library (likes, playlists, history), its queue and listening data
-(plays, skips, likes, searches — capped at the last 2,000 events) live
-in local storage on your device, per profile. Home recommendations
-are computed from that data locally. Signing out keeps
-all of it. To move to another device, save a backup there and restore it on
-the other one. Export or clear everything in Settings > Your data; deleting a profile deletes its data with it.
-
-## How it works
-
-```
-src/
-  app.js               State, routing and painting (vanilla JS, no framework)
-  actions.js           What every button, form and field does, in one table
-  catalog.js           One place to ask for music; full songs only
-  diagnostics.js       Last YouTube Music stages, copyable from Settings
-  views/               One file per kind of page
-  ui/                  Icons, logo, shared markup, menus, dialogs, seek bar, posters
-  player/controller.js Audio, retries, fades, sleep timer, media keys
-  player/deck.js       Two audio elements as one; lowers vocals
-  player/queue.js      Pure queue logic (shuffle/repeat/order)
-  store.js             One profile's library, with backup and restore
-  session.js           Where you left off, per profile
-  stats.js             Your sound, worked out from the events
-  brand.js             The name, in one place
-  events.js            Listening events + home recommendation ranking
-  profiles.js          Profiles on this device
-  customize.js         Device settings
-  auth.js              Discord OAuth helpers
-  lyrics.js            LRCLIB lyrics, word timing, karaoke, offline shelf
-  style.css            Design tokens and layout
-  providers/
-    index.js           Registry + search-all fan-out + merge/dedupe
-    youtube-music.js   YouTube Music (Innertube): full songs, anonymous
-    audius.js          Audius: full songs from independent artists
-    radio.js           Radio Browser: live stations
-src-tauri/             Desktop shell (Tauri v2)
-test/                  node:test suites
-docs/                  Provider, desktop, and auth guides
-```
-
-Stack choice: **Vite + vanilla JS**. The app is one screen with a player;
-a framework would add weight without adding power, and vanilla keeps the
-contributor door wide open. The testable logic (queue, store, parsers)
-lives in framework-free modules.
-
-### Why providers?
-
-A Metrolist-style full-song client needs the unofficial YouTube Music
-(Innertube) API — powerful, but fragile and ToS-gray. Beatnova isolates
-that risk in a **provider**: if YouTube changes the rules tomorrow, the
-player, library and charts keep working, and the YTM provider can be
-fixed or replaced without touching core. Same for every future
-full-song catalog.
-
-## Roadmap
-
-- [x] **YouTube Music provider** (Innertube) — full-song streaming
-      (desktop + web dev; verify on a home connection)
-- [ ] SoundCloud + Jamendo providers
-- [x] Synced lyrics (LRCLIB + YouTube Music fallback)
-- [x] Artist/album pages, trending, grouped search
-- [x] Profiles, plus Discord sign-in (works out of the box)
-- [ ] Downloads / offline cache
-- [x] Discord Rich Presence (desktop)
+- [ ] Arabic, French and English interface
+- [ ] SoundCloud and Jamendo
+- [ ] Offline downloads
 - [ ] Listen-together rooms
-- [ ] Arabic / French / English UI
-- [ ] Mobile (Tauri mobile or PWA)
+- [ ] Mobile app
 
-## Contributing
+## Credits
 
-The best first contribution is a **provider** — see
-[docs/providers.md](docs/providers.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
-Desktop build verification on Windows/macOS/Linux is also very welcome.
+Music from YouTube Music and [Audius](https://audius.co), radio from
+[Radio Browser](https://www.radio-browser.info), lyrics from
+[LRCLIB](https://lrclib.net). Type is set in
+[Redaction](https://www.redaction.us) and Hanken Grotesk.
+
+Beatnova is not affiliated with YouTube, Google, Audius or Spotify. The YouTube
+Music source is unofficial, and using it this way may go against YouTube's
+Terms of Service.
 
 ## License
 
 [MIT](LICENSE) © zyx
-
-Beatnova is not affiliated with YouTube, Google, or Spotify.
