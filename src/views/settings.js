@@ -8,7 +8,7 @@ import { PROFILE_SHADES } from '../profiles.js';
 import { diagnostics } from '../diagnostics.js';
 import { avatar } from './auth.js';
 
-export const VERSION = '0.6.2';
+export const VERSION = '0.6.4';
 const REPO = 'https://github.com/whoszyx/beatnova';
 
 export const SHORTCUTS = [
@@ -43,13 +43,17 @@ const sections = {
       ${row('Switch profile', 'Each profile keeps its own likes, playlists and history.', `<button class="btn" data-act="sign-out">${icon('switch', 18)}Switch</button>`)}
       ${row('Delete this profile', 'Removes the profile and its library from this device.', '<button class="btn btn-danger" data-act="delete-profile">Delete profile</button>')}`;
   }],
-  playback: ['Playback', ({ settings, catalog }) => {
+  playback: ['Playback', ({ settings, catalog, isDesktop }) => {
     const { available, reason } = catalog.ytmStatus();
     return `
       ${row('Full songs from YouTube Music', available
         ? 'Every song, album and chart plays in full. There are no previews.'
         : reason,
       available ? '<span class="tag">On</span>' : '<span class="tag">Desktop only</span>')}
+      ${row('Discord Rich Presence', isDesktop
+        ? 'Show the song you are playing on your Discord profile. Needs the Discord desktop app open, with activity sharing on in Discord settings.'
+        : 'Desktop app only: show the song you are playing on your Discord profile.',
+      isDesktop ? toggle('discordRpc', settings.discordRpc, 'Discord Rich Presence') : '<span class="tag">Desktop only</span>')}
       ${row('Keep the music going', 'When your queue ends, continue with more from the same artist.', toggle('autoplay', settings.autoplay, 'Keep the music going'))}
       ${row('Fade between songs', 'Ease the volume out and back in.', choose('fade', settings.fade, FADE_STEPS.map((s) => [s, s ? `${s} s` : 'Off']), 'Fade between songs'))}
       ${row('Speed', 'Changes tempo, not pitch.', choose('speed', settings.speed, SPEED_STEPS.map((s) => [s, `${s}×`]), 'Playback speed'))}`;

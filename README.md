@@ -49,6 +49,9 @@ stays on your device.
 - **Profiles**: several people can share a device, each with their own
   library. Discord sign-in built in, no setup
   ([docs/auth.md](docs/auth.md)).
+- **Discord Rich Presence** (desktop): the song you are playing shows
+  on your Discord profile with cover and progress, like Spotify.
+  Toggle in Settings > Playback; needs the Discord desktop app open.
 - **Settings that do something**: Black, White or matching theme, spacing,
   animations, home genres, backup and restore.
 - **Keyboard shortcuts** (press `?`), phone layout, reduced motion.
@@ -155,7 +158,7 @@ full-song catalog.
 - [x] Artist/album pages, trending, grouped search
 - [x] Profiles, plus Discord sign-in (works out of the box)
 - [ ] Downloads / offline cache
-- [ ] Discord Rich Presence (desktop)
+- [x] Discord Rich Presence (desktop)
 - [ ] Listen-together rooms
 - [ ] Arabic / French / English UI
 - [ ] Mobile (Tauri mobile or PWA)

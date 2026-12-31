@@ -193,6 +193,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     if (!loadedId || !Number.isFinite(audio.duration)) return;
     audio.currentTime = Math.min(audio.duration, Math.max(0, seconds));
     hooks.time();
+    hooks.seek?.();
   }
 
   function setVolume(value) {

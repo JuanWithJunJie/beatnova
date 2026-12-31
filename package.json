@@ -1,5 +1,5 @@
 {
-  "description": "Beatnova — a free, open-source music player. Feel the beat. Own the music.",
+  "description": "Beatnova \u2014 a free, open-source music player. Feel the beat. Own the music.",
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",
     "vite": "^6.0.0"
@@ -23,7 +23,7 @@
     "test:live": "node scripts/ytm-live.mjs"
   },
   "type": "module",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.1",
     "@tauri-apps/api": "^2.13.0",

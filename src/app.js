@@ -23,6 +23,7 @@ import { search, charts, genre } from './views/explore.js';
 import { liked, playlist, history as historyPage, album, artist, library, libraryList, tableRows } from './views/collection.js';
 import { settings as settingsPage } from './views/settings.js';
 import { auth } from './views/auth.js';
+import { buildActivity, createRpcUpdater, invokeRpc } from './rpc.js';
 
 const VIEWS = { home, search, charts, genre, liked, playlist, history: historyPage, album, artist, library, settings: settingsPage };
 const LIBRARY_VIEWS = new Set(['liked', 'playlist', 'history', 'library']);
@@ -63,6 +64,19 @@ export function startApp(root) {
   applyLook();
   lightQuery.addEventListener('change', applyLook);
 
+  // Discord Rich Presence: desktop only, throttled, silent if Discord
+  // is closed. Presence follows the loaded track; no track = cleared.
+  const rpc = createRpcUpdater({ send: invokeRpc });
+  const rpcUpdate = (force = false) => {
+    if (!ctx.isDesktop) return;
+    if (!ctx.settings.discordRpc) { rpc.clear(); return; }
+    const track = ctx.player?.queue.current;
+    rpc.update(track ? buildActivity({
+      track, playing: ctx.player.isPlaying(),
+      position: ctx.player.position(), duration: ctx.player.duration(),
+    }) : null, { force });
+  };
+
   const audio = new Audio();
   audio.preload = 'auto';
   ctx.player = createPlayer({
@@ -70,8 +84,9 @@ export function startApp(root) {
     getStore: () => ctx.store,
     getSettings: () => ctx.settings,
     hooks: {
-      track: () => { paintTrack(); sync(); loadLyrics(); },
-      state: () => sync(),
+      track: () => { paintTrack(); sync(); loadLyrics(); rpcUpdate(true); },
+      state: () => { sync(); rpcUpdate(); },
+      seek: () => rpcUpdate(true),
       time: () => paintTime(),
       queue: () => paintPanel(),
       volume: () => paintVolume(),
@@ -391,6 +406,7 @@ export function startApp(root) {
     ctx.settings = saveSettings(storage, { ...ctx.settings, ...patch });
     applyLook();
     if ('speed' in patch) player.setSpeed(ctx.settings.speed);
+    if ('discordRpc' in patch) rpcUpdate(true);
     // Theme applies in place: no repaint, so music, scroll and focus stay.
     if (Object.keys(patch).every((key) => key === 'theme')) return;
     if ('sidebarCollapsed' in patch && ctx.route.name !== 'settings') return;

@@ -13,6 +13,8 @@
 // never become a general-purpose proxy.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod rpc;
+
 use serde::Serialize;
 use std::time::Duration;
 
@@ -149,7 +151,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![ytm_fetch])
+        .invoke_handler(tauri::generate_handler![ytm_fetch, rpc::rpc_set, rpc::rpc_clear, rpc::rpc_status])
         .run(tauri::generate_context!())
         .expect("error while running Beatnova");
 }
