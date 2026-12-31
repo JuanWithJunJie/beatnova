@@ -5,7 +5,7 @@
 
 import { NAME } from './brand.js';
 
-export const DIAGNOSTICS_KEY = 'beatnova.diagnostics';
+export const DIAGNOSTICS_KEY = 'loptune.diagnostics';
 export const MAX_DIAGNOSTIC_ENTRIES = 200;
 
 const clean = (value, max = 300) => String(value ?? '')

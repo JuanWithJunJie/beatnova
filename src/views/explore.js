@@ -17,7 +17,7 @@ function browse({ store }) {
         </section>` : ''}
       <section class="section"><div class="section-head"><h2>Browse by genre</h2></div>
         <div class="genres">${GENRES.map((g) => `
-          <a class="genre" href="${link.genre(g.id)}"><span>${esc(g.title)}</span><i style='--mask:${waveMask(g.id, 22)}'></i></a>`).join('')}</div>
+          <a class="genre" href="${link.genre(g.id)}"><span>${esc(g.title)}</span><i style='--mask:${waveMask(g.id)}'></i></a>`).join('')}</div>
       </section>
     </div>`;
 }
@@ -26,7 +26,7 @@ const FILTERS = [['all', 'All'], ['songs', 'Songs'], ['artists', 'Artists'], ['a
 
 function results(ctx, query, { songs, artists, albums, independent = [] }) {
   if (!songs.length && !artists.length && !albums.length && !independent.length) {
-    return empty('search', `Nothing found for “${query}”`, 'Check the spelling, or try just the artist or the song title.');
+    return empty(`Nothing found for “${query}”`, 'Check the spelling, or try just the artist or the song title.');
   }
   const f = ctx.state.searchFilter;
   const meta = { key: `search:${query}`, label: `Search: ${query}` };
@@ -51,7 +51,7 @@ function results(ctx, query, { songs, artists, albums, independent = [] }) {
   if (all && independent.length) parts.push(shelf('Independent artists', trackCards(ctx, independent, { key: `audius:${query}`, label: `Audius: ${query}` }), { note: 'Full songs from Audius' }));
   return parts.join('');
 }
-const none = (what, query) => empty('search', `No ${what} for “${query}”`, 'Try one of the other tabs.');
+const none = (what, query) => empty(`No ${what} for “${query}”`, 'Try one of the other tabs.');
 const albumSub = (a) => [a.year, a.artist].filter(Boolean).join(' · ');
 
 export function search(ctx, { id: query }) {
@@ -76,7 +76,7 @@ export function charts(ctx) {
           `<option value="${c}" ${c === country ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div>
       ${ctx.slot(key, () => ctx.catalog.chart(country), (tracks) => (tracks.length
         ? trackList(ctx, tracks, { key, label: 'Top 50' })
-        : empty('charts', 'No chart for this country today', 'Pick another country above.')), skeleton.rows)}
+        : empty('No chart for this country today', 'Pick another country above.')), skeleton.rows)}
       ${ctx.slot('videos', () => ctx.catalog.videos(), (sections) => sections.map((s) =>
         shelf(s.title, trackCards(ctx, s.tracks, { key: `videos:${s.title}`, label: s.title }))).join(''), () => '')}
     </div>`;
@@ -84,7 +84,7 @@ export function charts(ctx) {
 
 export function genre(ctx, { id }) {
   const g = getGenre(id);
-  if (!g) return empty('music', 'That genre does not exist', 'It may have been renamed.', '<a class="btn btn-primary" href="#/search">Browse genres</a>');
+  if (!g) return empty('That genre does not exist', 'It may have been renamed.', '<a class="btn btn-primary" href="#/search">Browse genres</a>');
   const meta = { key: `genre:${id}`, label: g.title };
   return `
     <div class="page">

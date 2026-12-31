@@ -13,7 +13,7 @@ export function sound(ctx, { id }) {
   const s = soundOf(ctx.events.events, { days: Number(days) });
   const nav = `<nav class="chips" aria-label="Time">${RANGES.map(([d, label]) => `<a class="chip" href="#/sound/${d}" ${d === days ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
   if (!s.songs.length) {
-    return `<div class="page"><h1 class="hello">Your sound</h1>${nav}${empty('rewind', 'Nothing to look back on yet', 'Listen to a few songs and this page fills up. It is worked out on this device and never sent anywhere.', '<a class="btn btn-primary" href="#/home">Find something to play</a>')}</div>`;
+    return `<div class="page"><h1 class="hello">Your sound</h1>${nav}${empty('Nothing to look back on yet', 'Listen to a few songs and this page fills up. It is worked out on this device and never sent anywhere.', '<a class="btn btn-primary" href="#/home">Find something to play</a>')}</div>`;
   }
   const top = s.songs[0].track;
   const max = Math.max(...s.hours);

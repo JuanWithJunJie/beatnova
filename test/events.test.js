@@ -49,7 +49,7 @@ test('export is JSON with the events; clear empties storage', () => {
   const log = new EventLog(storage, eventsKey('p1'), { now: () => NOW });
   log.record('play_completed', { track: song('1'), listenedMs: 200_000 });
   const data = JSON.parse(log.exportJSON());
-  assert.equal(data.format, 'beatnova-listening-data');
+  assert.equal(data.format, 'loptune-listening-data');
   assert.equal(data.events.length, 1);
   assert.equal(data.events[0].type, 'play_completed');
   log.clear();

@@ -1,5 +1,5 @@
 // Profiles on this device. Each one has its own library, so switching
-// profile really switches your music. There is no Beatnova server and no
+// profile really switches your music. There is no Loptune server and no
 // password: a profile is a name, a neutral shade and a library in local storage.
 // Discord sign-in (docs/auth.md) creates the same kind of profile.
 //
@@ -10,7 +10,7 @@ import { sessionKey } from './session.js';
 import { eventsKey } from './events.js';
 import { loadSession, clearSession } from './auth.js';
 
-export const PROFILES_KEY = 'beatnova.profiles.v1';
+export const PROFILES_KEY = 'loptune.profiles.v1';
 // Six neutral shades, light to dark. Profiles saved with an old color
 // still load: the color is mapped to the nearest shade by lightness.
 export const PROFILE_SHADES = Object.freeze(['#f5f5f5', '#d4d4d4', '#a3a3a3', '#737373', '#404040', '#171717']);
@@ -33,7 +33,7 @@ export function profileShade(color) {
 
 /** Initial letter color that stays readable on a shade. */
 export const shadeInk = (color) => (lightness(profileShade(color)) > 0.35 ? '#000000' : '#ffffff');
-export const libraryKey = (profileId) => `beatnova.library.${profileId}`;
+export const libraryKey = (profileId) => `loptune.library.${profileId}`;
 
 function normalizeProfile(input) {
   const name = String(input?.name ?? '').trim().slice(0, 40);

@@ -1,12 +1,11 @@
-![Beatnova](assets/banner.svg)
+![Loptune](assets/banner.svg)
 
-# Beatnova
+# Loptune
 
 **Feel the beat. Own the music.**
 
-A free, open-source music player in strict black and white. Covers are printed
-in dots like an old poster, and the song you are playing is the only thing in
-color.
+A free, open-source music player in black, white and gray pixels, with a bunny
+named Lop who hops to the music.
 
 No ads. No tracking. No password. Pick a name and press play.
 
@@ -16,7 +15,7 @@ No ads. No tracking. No password. Pick a name and press play.
 
 ### Sing along
 
-- **Karaoke.** Press `K` and the words fill in as they are sung, with a
+- **Karaoke.** Press `K` and Lop jumps from word to word as they are sung, with a
   count-in before the singing starts.
 - **Synced lyrics.** Click a line to jump to it. If the timing is off, nudge it
   and the fix is remembered. Lyrics you have opened also work offline.
@@ -36,7 +35,7 @@ No ads. No tracking. No password. Pick a name and press play.
   artists and history.
 - **Picks up where you left off:** the queue, the song and the second.
 - **Your sound.** Your minutes, top songs, top artists and favorite hours.
-- **Posters.** Save any song as a picture printed in dots.
+- **Posters.** Save any song as a picture in big pixels.
 - **Profiles**, so several people can share one device. Discord sign-in is
   optional.
 
@@ -44,6 +43,8 @@ No ads. No tracking. No password. Pick a name and press play.
 
 - Queue you can reorder, shuffle, repeat, sleep timer, fades and speed.
 - More songs from the same artist when your queue ends.
+- Lop hops on the music bars on Home, runs along the song as it plays, and naps
+  when you pause.
 - Black theme, white theme, or match your device. Prefer covers in color?
   Settings > Appearance.
 - Discord Rich Presence in the desktop app.
@@ -53,8 +54,8 @@ No ads. No tracking. No password. Pick a name and press play.
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
-git clone https://github.com/whoszyx/beatnova.git
-cd beatnova
+git clone https://github.com/whoszyx/loptune.git
+cd loptune
 npm install
 npm run dev
 ```
@@ -103,7 +104,7 @@ ways are explained in [docs/desktop.md](docs/desktop.md).
 
 ## Your data stays with you
 
-There is no Beatnova server. Your likes, playlists, history and queue are saved
+There is no Loptune server. Your likes, playlists, history and queue are saved
 on your device, separately for each profile, and they stay there when you sign
 out.
 
@@ -111,6 +112,11 @@ There is no password either, so anyone using the same device can open any
 profile on it. To move to another device, download a backup in Settings > Your
 data and restore it on the other one. You can export or delete everything from
 the same page.
+
+## Coming from Beatnova?
+
+Loptune used to be called Beatnova. Your likes, playlists and settings move over
+by themselves the first time you open it, and old backup files still work.
 
 ## Contribute
 
@@ -138,9 +144,10 @@ npm run build    # build the website into dist/
 Music from YouTube Music and [Audius](https://audius.co), radio from
 [Radio Browser](https://www.radio-browser.info), lyrics from
 [LRCLIB](https://lrclib.net). Type is set in
-[Redaction](https://www.redaction.us) and Hanken Grotesk.
+[Jersey 10](https://fonts.google.com/specimen/Jersey+10) and
+[IBM Plex Sans](https://www.ibm.com/plex/).
 
-Beatnova is not affiliated with YouTube, Google, Audius or Spotify. The YouTube
+Loptune is not affiliated with YouTube, Google, Audius or Spotify. The YouTube
 Music source is unofficial, and using it this way may go against YouTube's
 Terms of Service.
 

@@ -290,7 +290,7 @@ export function breakLeft(lines, timeMs) {
 
 // ---- kept on this device, so a song's words are instant next time ----
 
-const SHELF_KEY = 'beatnova.lyrics.v1';
+const SHELF_KEY = 'loptune.lyrics.v1';
 export class LyricsShelf {
   constructor(storage, { max = 60 } = {}) {
     this.storage = storage;

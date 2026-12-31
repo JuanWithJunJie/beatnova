@@ -138,7 +138,7 @@ test('diagnostics store: record, cap, format, redact, persist', () => {
   diag.record('playback', true, 'started');
   assert.equal(diag.list().length, 3); // capped, oldest dropped
   const text = diag.format({ version: '0.6.2', env: 'tauri' });
-  assert.match(text, /Beatnova diagnostics v0\.6\.2 \(tauri\)/);
+  assert.match(text, /Loptune diagnostics v0\.6\.2 \(tauri\)/);
   assert.match(text, /FAIL stream:VISIONOS/);
   assert.doesNotMatch(text, /sig=secret/); // stream URLs never in the log
   const reloaded = createDiagnostics(storage, { now: () => 1700000000000 });

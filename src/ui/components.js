@@ -4,6 +4,7 @@
 
 import { esc, artUrl, fmtTime } from './html.js';
 import { icon } from './icons.js';
+import { lop } from './logo.js';
 
 export const link = {
   artist: (id) => `#/artist/${encodeURIComponent(id)}`,
@@ -15,8 +16,7 @@ export const link = {
 
 export function art(url, { size = 300, cls = '', fallback = 'music', eager = false } = {}) {
   const src = artUrl(url, size);
-  // Covers big enough to read as print get the dot screen (.tone in style.css).
-  return `<span class="art ${size >= 250 && src ? 'tone' : ''} ${cls}">${icon(fallback, 28)}${src ? `<img src="${esc(src)}" alt="" ${eager ? '' : 'loading="lazy"'} draggable="false" />` : ''}</span>`;
+  return `<span class="art ${cls}">${icon(fallback, 28)}${src ? `<img src="${esc(src)}" alt="" ${eager ? '' : 'loading="lazy"'} draggable="false" />` : ''}</span>`;
 }
 
 /** Playlist cover: a 2x2 mosaic once there are four different covers. */
@@ -24,7 +24,7 @@ export function playlistArt(playlist, options = {}) {
   const covers = [...new Set(playlist.tracks.map((t) => t.artwork).filter(Boolean))];
   if (covers.length < 4) return art(covers[0], options);
   const size = Math.ceil((options.size ?? 300) / 2);
-  return `<span class="art mosaic ${size >= 125 ? 'tone' : ''} ${options.cls ?? ''}">${covers.slice(0, 4)
+  return `<span class="art mosaic ${options.cls ?? ''}">${covers.slice(0, 4)
     .map((c) => `<img src="${esc(artUrl(c, size))}" alt="" loading="lazy" draggable="false" />`).join('')}</span>`;
 }
 
@@ -127,8 +127,9 @@ export function header({ cover, type, title, sub = '', about = '', round = false
     </header>`;
 }
 
-export function empty(iconName, title, body, action = '') {
-  return `<div class="empty">${icon(iconName, 40)}<h2>${esc(title)}</h2><p>${esc(body)}</p>${action}</div>`;
+/** Nothing here: Lop naps until there is. */
+export function empty(title, body, action = '') {
+  return `<div class="empty">${lop('sleep', 6)}<h2>${esc(title)}</h2><p>${esc(body)}</p>${action}</div>`;
 }
 
 export const skeleton = {

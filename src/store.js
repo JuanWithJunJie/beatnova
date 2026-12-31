@@ -5,10 +5,11 @@
 
 import { NAME } from './brand.js';
 
-export const LIBRARY_KEY = 'beatnova.v1';
+export const LIBRARY_KEY = 'loptune.v1';
 const MAX_RECENTS = 50;
 const MAX_SEARCHES = 8;
-const BACKUP_FORMAT = 'beatnova-library';
+const BACKUP_FORMAT = 'loptune-library';
+const OLD_BACKUP_FORMAT = 'beatnova-library'; // backups made before the new name
 
 export function memoryStorage() {
   const map = new Map();
@@ -16,6 +17,8 @@ export function memoryStorage() {
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => map.set(k, String(v)),
     removeItem: (k) => map.delete(k),
+    key: (i) => [...map.keys()][i] ?? null,
+    get length() { return map.size; },
   };
 }
 
@@ -187,7 +190,7 @@ export class Store {
   importBackup(text) {
     let data;
     try { data = JSON.parse(text); } catch { data = null; }
-    if (data?.format !== BACKUP_FORMAT || !data.library || typeof data.library !== 'object') {
+    if (![BACKUP_FORMAT, OLD_BACKUP_FORMAT].includes(data?.format) || !data.library || typeof data.library !== 'object') {
       throw new Error(`That file is not a ${NAME} backup.`);
     }
     const incoming = new Store(memoryStorage());

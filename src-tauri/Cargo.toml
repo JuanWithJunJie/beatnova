@@ -1,7 +1,7 @@
 [package]
-name = "beatnova"
-version = "0.7.0"
-description = "Beatnova — a free, open-source music player"
+name = "loptune"
+version = "0.8.0"
+description = "Loptune — a free, open-source music player"
 authors = ["zyx"]
 edition = "2021"
 
@@ -14,7 +14,7 @@ tauri = { version = "2", features = [] }
 # bypassing WebView CORS. Scoped to YouTube hosts in capabilities/default.json.
 tauri-plugin-http = "2"
 # Opener plugin: Google/Discord sign-in opens in the system browser;
-# the redirect link is pasted back into Beatnova (docs/auth.md).
+# the redirect link is pasted back into Loptune (docs/auth.md).
 tauri-plugin-opener = "2"
 # Direct reqwest for the ytm_fetch command (verbatim Innertube headers;
 # see src/main.rs). Same major version tauri-plugin-http already pulls in.

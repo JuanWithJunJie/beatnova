@@ -58,14 +58,14 @@ test('theme tokens are exactly the Black and White palettes', () => {
   const dark = tokens(css.slice(css.indexOf(':root {'), css.indexOf("[data-theme='light']")));
   const light = tokens(css.slice(css.indexOf("[data-theme='light']"), css.indexOf("[data-density='compact']")));
   assert.deepEqual(dark, {
-    '--bg': '#000000', '--panel': '#000000', '--raised': '#141414', '--hover': '#1f1f1f',
-    '--line': '#2e2e2e', '--ink': '#ffffff', '--dim': '#a3a3a3',
-    '--accent': '#ffffff', '--on-accent': '#000000',
+    '--bg': '#0b0b0b', '--panel': '#141414', '--raised': '#1e1e1e', '--hover': '#262626',
+    '--line': '#383838', '--ink': '#ffffff', '--dim': '#a8a8a8', '--next': '#7c7c7c',
+    '--accent': '#ffffff', '--on-accent': '#0b0b0b',
   });
   assert.deepEqual(light, {
-    '--bg': '#ffffff', '--panel': '#ffffff', '--raised': '#f2f2f2', '--hover': '#e6e6e6',
-    '--line': '#d4d4d4', '--ink': '#000000', '--dim': '#5c5c5c',
-    '--accent': '#000000', '--on-accent': '#ffffff',
+    '--bg': '#e9e9e9', '--panel': '#fafafa', '--raised': '#ececec', '--hover': '#e2e2e2',
+    '--line': '#c4c4c4', '--ink': '#141414', '--dim': '#595959', '--next': '#767676',
+    '--accent': '#141414', '--on-accent': '#ffffff',
   });
 });
 
@@ -76,7 +76,7 @@ test('old profile colors load as a neutral shade with a readable initial', () =>
     assert.ok(['#000000', '#ffffff'].includes(shadeInk(shade)));
   }
   const storage = memoryStorage();
-  storage.setItem('beatnova.profiles.v1', JSON.stringify({
+  storage.setItem('loptune.profiles.v1', JSON.stringify({
     activeId: 'p1',
     profiles: [{ id: 'p1', name: 'Old', color: '#ff2e88' }, { id: 'p2', name: 'Older', color: 'banana' }],
   }));

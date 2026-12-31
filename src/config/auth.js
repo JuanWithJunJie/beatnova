@@ -1,7 +1,7 @@
 // OAuth client configuration (Discord only).
 //
 // The Discord client ID is a public identifier (not a secret) for the
-// implicit flow used by src/auth.js, so the official Beatnova Discord
+// implicit flow used by src/auth.js, so the official Loptune Discord
 // application ID is baked in as the default and sign-in works out of
 // the box with no .env. Forks can override it at build time:
 //

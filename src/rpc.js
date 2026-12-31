@@ -1,4 +1,4 @@
-// Discord Rich Presence (desktop only): shows "Listening to Beatnova"
+// Discord Rich Presence (desktop only): shows "Listening to Loptune"
 // on the user's Discord profile while a song plays, like Spotify's
 // card — title, artist, cover and a progress bar Discord draws from
 // the timestamps we send. The Rust side (src-tauri/src/rpc.rs) talks
@@ -9,12 +9,12 @@
 // a coalescing queue — pipe IO happens on a background thread with
 // timeouts, so a hung Discord can never freeze the window.
 
-import { NAME } from './brand.js';
+import { NAME, REPO } from './brand.js';
 import { diagnostics } from './diagnostics.js';
 
 export const RPC_BUTTON = Object.freeze({
   label: `Get ${NAME}`,
-  url: 'https://github.com/whoszyx/beatnova/releases',
+  url: `${REPO}/releases`,
 });
 
 // Discord caps details/state/asset text at 128 characters.
@@ -38,9 +38,9 @@ export function buildActivity({ track, playing, position = 0, duration = 0, now 
     details: trunc(track.title),
     state: trunc(playing ? track.artist : `${track.artist || NAME} · Paused`),
     assets: {
-      // Cover art URL when we have one; otherwise the "beatnova" art
+      // Cover art URL when we have one; otherwise the logo from the repository
       // asset uploaded in the Discord developer portal (docs/desktop.md).
-      large_image: /^https:\/\//.test(track.artwork ?? '') ? track.artwork : 'beatnova',
+      large_image: /^https:\/\//.test(track.artwork ?? '') ? track.artwork : `${REPO}/raw/main/assets/logo-512.png`,
       large_text: trunc(track.album || NAME),
       small_text: playing ? 'Playing' : 'Paused',
     },
