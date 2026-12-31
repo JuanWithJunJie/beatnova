@@ -1,91 +1,65 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_SETTINGS,
-  ACCENTS,
-  SETTINGS_KEY,
-  normalizeSettings,
-  loadSettings,
-  saveSettings,
-  applySettings,
+  DEFAULT_SETTINGS, SETTINGS_KEY, THEME_COLORS, normalizeSettings, loadSettings,
+  saveSettings, applySettings, resolveTheme, toggledTheme,
 } from '../src/customize.js';
 import { memoryStorage } from '../src/store.js';
 
-test('defaults and accent palette match the design contract', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, {
-    accent: 'red', glass: 0.72, density: 'comfortable', sidebarCollapsed: false, theme: 'dark',
-  });
-  assert.deepEqual(Object.keys(ACCENTS).sort(), ['blue', 'green', 'orange', 'pink', 'red']);
-  assert.deepEqual(ACCENTS.red, { accent: '#fa2d48', accentText: '#ff6482' });
-  for (const { accent, accentText } of Object.values(ACCENTS)) {
-    assert.match(accent, /^#[0-9a-f]{6}$/);
-    assert.match(accentText, /^#[0-9a-f]{6}$/);
-  }
+test('normalizeSettings always returns a complete, valid object', () => {
+  assert.deepEqual(normalizeSettings(null), { ...DEFAULT_SETTINGS });
+  assert.deepEqual(
+    normalizeSettings({ theme: 'neon', density: 'roomy', fade: 3, speed: 9, country: 'USA', sidebarCollapsed: 'yes' }),
+    { ...DEFAULT_SETTINGS },
+  );
+  const custom = { theme: 'system', density: 'compact', sidebarCollapsed: true, motion: false, autoplay: false, discordRpc: true, fade: 4, speed: 1.25, country: 'fr', covers: 'color' };
+  assert.deepEqual(normalizeSettings(custom), custom);
 });
 
-test('normalizeSettings validates and clamps', () => {
-  assert.deepEqual(normalizeSettings(null), { ...DEFAULT_SETTINGS });
-  assert.deepEqual(normalizeSettings({}), { ...DEFAULT_SETTINGS });
-  assert.equal(normalizeSettings({ glass: 2 }).glass, 0.95);
-  assert.equal(normalizeSettings({ glass: 0.1 }).glass, 0.4);
-  assert.equal(normalizeSettings({ glass: 'thick' }).glass, 0.72);
-  assert.equal(normalizeSettings({ glass: NaN }).glass, 0.72);
-  assert.equal(normalizeSettings({ accent: 'purple' }).accent, 'red');
-  assert.equal(normalizeSettings({ accent: 'blue' }).accent, 'blue');
-  assert.equal(normalizeSettings({ density: 'compact' }).density, 'compact');
-  assert.equal(normalizeSettings({ density: 'roomy' }).density, 'comfortable');
-  assert.equal(normalizeSettings({ theme: 'light' }).theme, 'light');
-  assert.equal(normalizeSettings({ theme: 'solarized' }).theme, 'dark');
-  assert.equal(normalizeSettings({ sidebarCollapsed: true }).sidebarCollapsed, true);
-  assert.equal(normalizeSettings({ sidebarCollapsed: 'yes' }).sidebarCollapsed, false);
+test('old settings with an accent color and cover colors still load', () => {
+  const old = normalizeSettings({ accent: 'green', glow: false, glass: 0.5, density: 'compact', sidebarCollapsed: true, theme: 'light' });
+  assert.equal(old.theme, 'light');
+  assert.equal(old.density, 'compact');
+  assert.equal('accent' in old, false);
+  assert.equal('glow' in old, false);
+  assert.equal('glass' in old, false);
+  const storage = memoryStorage();
+  storage.setItem(SETTINGS_KEY, JSON.stringify({ accent: 'pink', glow: true, theme: 'system' }));
+  assert.equal(loadSettings(storage).theme, 'system');
 });
 
 test('settings persist and reload; corrupt storage falls back to defaults', () => {
   const storage = memoryStorage();
   assert.deepEqual(loadSettings(storage), { ...DEFAULT_SETTINGS });
-
-  const saved = saveSettings(storage, {
-    accent: 'green', glass: 0.5, density: 'compact', sidebarCollapsed: true, theme: 'light',
-  });
+  const saved = saveSettings(storage, { theme: 'light', fade: 2 });
   assert.deepEqual(loadSettings(storage), saved);
-  assert.ok(storage.getItem(SETTINGS_KEY));
-
-  // Out-of-range values are clamped before persisting.
-  saveSettings(storage, { glass: 5 });
-  assert.equal(loadSettings(storage).glass, 0.95);
-
   storage.setItem(SETTINGS_KEY, '{broken');
   assert.deepEqual(loadSettings(storage), { ...DEFAULT_SETTINGS });
 });
 
-test('applySettings sets CSS vars and data attributes', () => {
-  const vars = {};
-  const rootEl = {
-    dataset: {},
-    style: { setProperty: (name, value) => { vars[name] = value; } },
-  };
-  const applied = applySettings(
-    { accent: 'orange', glass: 0.6, density: 'compact', sidebarCollapsed: true, theme: 'light' },
-    rootEl,
-  );
-  assert.equal(applied.accent, 'orange');
-  assert.equal(vars['--accent'], ACCENTS.orange.accent);
-  assert.equal(vars['--accent-text'], ACCENTS.orange.accentText);
-  assert.equal(vars['--glass-opacity'], '0.6');
-  assert.equal(rootEl.dataset.theme, 'light');
-  assert.equal(rootEl.dataset.density, 'compact');
-  assert.equal(rootEl.dataset.sidebar, 'collapsed');
-
-  applySettings({}, rootEl);
-  assert.equal(vars['--accent'], '#fa2d48');
-  assert.equal(vars['--glass-opacity'], '0.72');
-  assert.equal(rootEl.dataset.theme, 'dark');
-  assert.equal(rootEl.dataset.density, 'comfortable');
-  assert.equal(rootEl.dataset.sidebar, 'expanded');
+test('theme switch: Black, White and Match device resolve and toggle', () => {
+  assert.equal(resolveTheme('dark'), 'dark');
+  assert.equal(resolveTheme('light'), 'light');
+  assert.equal(resolveTheme('system', true), 'light');
+  assert.equal(resolveTheme('system', false), 'dark');
+  assert.equal(toggledTheme({ theme: 'dark' }), 'light');
+  assert.equal(toggledTheme({ theme: 'light' }), 'dark');
+  // From Match device, one click stores the opposite of what is shown.
+  assert.equal(toggledTheme({ theme: 'system' }, true), 'dark');
+  assert.equal(toggledTheme({ theme: 'system' }, false), 'light');
 });
 
-test('applySettings tolerates a missing root element', () => {
-  assert.deepEqual(applySettings({ accent: 'pink' }, null), {
-    ...DEFAULT_SETTINGS, accent: 'pink',
-  });
+test('applySettings sets the CSS contract and theme-color, resolving system', () => {
+  const meta = { attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };
+  const rootEl = {
+    dataset: {},
+    ownerDocument: { querySelector: (sel) => (sel.includes('theme-color') ? meta : null) },
+  };
+  applySettings({ theme: 'system', density: 'compact', sidebarCollapsed: true }, rootEl, { prefersLight: true });
+  assert.deepEqual(rootEl.dataset, { theme: 'light', density: 'compact', sidebar: 'collapsed', motion: 'on', covers: 'print' });
+  assert.equal(meta.attrs.content, THEME_COLORS.light);
+  applySettings({}, rootEl);
+  assert.equal(rootEl.dataset.theme, 'dark');
+  assert.equal(meta.attrs.content, THEME_COLORS.dark);
+  assert.equal(applySettings({ theme: 'light' }, null).theme, 'light');
 });

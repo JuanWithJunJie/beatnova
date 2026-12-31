@@ -1,67 +1,63 @@
-// User customization settings: accent color, glass opacity, density,
-// sidebar collapse, and theme. Pure/testable; storage is injected.
+// Device settings: look and playback. Pure/testable; storage is injected.
 //
-// CSS contract for the stylesheet (applySettings sets these on the
-// root element, normally <html>):
-//
-//   --accent         accent color (buttons, active states, progress)
-//   --accent-text    accent variant legible as small text on the theme bg
-//   --glass-opacity  number 0.4–0.95; derive glass surfaces from it, e.g.
-//                      --glass: color-mix(in srgb,
-//                                 var(--glass-solid) calc(var(--glass-opacity) * 100%),
-//                                 transparent);
-//   html[data-theme="light"]      light theme overrides (default: "dark")
-//   html[data-density="compact"]  tighter rows/padding (default: "comfortable")
-//   html[data-sidebar="collapsed"] icon-only sidebar (default: "expanded")
-//
-// applySettings deliberately does NOT set --glass itself: an inline
-// --glass would override the light theme's stylesheet value.
+// CSS contract (applySettings sets these on the root element):
+//   html[data-theme]       "dark" (Black) | "light" (White), resolved
+//                          from "system" (Match device) when saved so
+//   html[data-density]     "comfortable" | "compact"
+//   html[data-sidebar]     "expanded" | "collapsed"
+//   html[data-covers]      "print" (dots, color while playing) | "color"
+//   html[data-motion]      "on" | "off"
+// The interface is strictly black and white; the tokens live in
+// src/style.css. Only photos (covers, artist and profile pictures)
+// keep color.
 
 export const SETTINGS_KEY = 'beatnova.settings.v1';
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  accent: 'red',
-  glass: 0.72,
+  theme: 'dark',
   density: 'comfortable',
   sidebarCollapsed: false,
-  theme: 'dark',
+  motion: true,
+  autoplay: true,
+  discordRpc: true,
+  fade: 0,
+  speed: 1,
+  covers: 'print',
+  country: 'us',
 });
 
-// accent: fills/active states. accentText: same hue, lightened enough
-// to read as small text on a dark background.
-export const ACCENTS = Object.freeze({
-  red: Object.freeze({ accent: '#fa2d48', accentText: '#ff6482' }),
-  green: Object.freeze({ accent: '#19b85c', accentText: '#4ade80' }),
-  blue: Object.freeze({ accent: '#2f7bff', accentText: '#7ab3ff' }),
-  orange: Object.freeze({ accent: '#ff7a1a', accentText: '#ffa25e' }),
-  pink: Object.freeze({ accent: '#e84393', accentText: '#ff7eb6' }),
-});
+// Browser chrome color per resolved theme (matches --bg in style.css).
+export const THEME_COLORS = Object.freeze({ dark: '#000000', light: '#ffffff' });
 
-export const GLASS_MIN = 0.4;
-export const GLASS_MAX = 0.95;
+export const FADE_STEPS = Object.freeze([0, 2, 4, 8]);
+export const SPEED_STEPS = Object.freeze([0.75, 1, 1.25, 1.5]);
 
-// Merge untrusted input over the defaults, dropping/clamping anything
-// invalid. Always returns a complete, safe settings object.
+const oneOf = (value, options, fallback) => (options.includes(value) ? value : fallback);
+
+// Merge untrusted input over the defaults, dropping anything invalid.
+// Settings saved by older versions may carry removed keys (accent,
+// glow); they are ignored, never an error.
+// Always returns a complete, safe settings object.
 export function normalizeSettings(input) {
   const src = input && typeof input === 'object' ? input : {};
-  const glass =
-    typeof src.glass === 'number' && Number.isFinite(src.glass)
-      ? Math.min(GLASS_MAX, Math.max(GLASS_MIN, src.glass))
-      : DEFAULT_SETTINGS.glass;
+  const d = DEFAULT_SETTINGS;
   return {
-    accent: Object.hasOwn(ACCENTS, src.accent) ? src.accent : DEFAULT_SETTINGS.accent,
-    glass,
-    density: src.density === 'compact' ? 'compact' : 'comfortable',
+    theme: oneOf(src.theme, ['dark', 'light', 'system'], d.theme),
+    density: oneOf(src.density, ['comfortable', 'compact'], d.density),
     sidebarCollapsed: src.sidebarCollapsed === true,
-    theme: src.theme === 'light' ? 'light' : 'dark',
+    motion: src.motion !== false,
+    autoplay: src.autoplay !== false,
+    discordRpc: src.discordRpc !== false,
+    fade: oneOf(src.fade, FADE_STEPS, d.fade),
+    speed: oneOf(src.speed, SPEED_STEPS, d.speed),
+    covers: oneOf(src.covers, ['print', 'color'], d.covers),
+    country: /^[a-z]{2}$/.test(src.country) ? src.country : d.country,
   };
 }
 
 export function loadSettings(storage) {
   try {
-    const raw = storage?.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return normalizeSettings(JSON.parse(raw));
+    return normalizeSettings(JSON.parse(storage?.getItem(SETTINGS_KEY) ?? 'null'));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -79,26 +75,28 @@ export function saveSettings(storage, settings) {
   return normalized;
 }
 
-// Applies settings to a root element (document.documentElement in the
-// app, a fake in tests) per the CSS contract above. Returns the
-// normalized settings that were applied.
-export function applySettings(settings, rootEl) {
+export function resolveTheme(theme, prefersLight = false) {
+  if (theme === 'system') return prefersLight ? 'light' : 'dark';
+  return theme === 'light' ? 'light' : 'dark';
+}
+
+/** The saved value a one-click Black/White switch should store. */
+export function toggledTheme(settings, prefersLight = false) {
+  return resolveTheme(normalizeSettings(settings).theme, prefersLight) === 'dark' ? 'light' : 'dark';
+}
+
+export function applySettings(settings, rootEl, { prefersLight = false } = {}) {
   const normalized = normalizeSettings(settings);
   if (!rootEl) return normalized;
-  const { accent, accentText } = ACCENTS[normalized.accent];
-
-  const setData = (name, value) => {
-    if (rootEl.dataset) rootEl.dataset[name] = value;
-    else if (typeof rootEl.setAttribute === 'function') rootEl.setAttribute(`data-${name}`, value);
-  };
-  setData('theme', normalized.theme);
-  setData('density', normalized.density);
-  setData('sidebar', normalized.sidebarCollapsed ? 'collapsed' : 'expanded');
-
-  if (typeof rootEl.style?.setProperty === 'function') {
-    rootEl.style.setProperty('--accent', accent);
-    rootEl.style.setProperty('--accent-text', accentText);
-    rootEl.style.setProperty('--glass-opacity', String(normalized.glass));
-  }
+  const theme = resolveTheme(normalized.theme, prefersLight);
+  Object.assign(rootEl.dataset, {
+    theme,
+    density: normalized.density,
+    covers: normalized.covers,
+    sidebar: normalized.sidebarCollapsed ? 'collapsed' : 'expanded',
+    motion: normalized.motion ? 'on' : 'off',
+  });
+  const meta = rootEl.ownerDocument?.querySelector?.('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLORS[theme]);
   return normalized;
 }

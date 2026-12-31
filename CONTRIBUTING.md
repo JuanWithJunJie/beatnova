@@ -7,7 +7,7 @@ Beatnova is built to be extended. The fastest way in:
 Providers are how Beatnova gets new catalogs. Implement the small interface
 in [docs/providers.md](docs/providers.md), register it in
 `src/providers/index.js`, add a parser test with a fixture, and open a PR.
-Shipped: YouTube Music (full songs), iTunes previews, local files.
+Shipped: YouTube Music (full songs), iTunes (previews, charts).
 Wanted: SoundCloud, Jamendo, Subsonic/Jellyfin, Internet Archive.
 
 ## 🖥️ Make the desktop build real
@@ -26,10 +26,12 @@ issue before big work so efforts don't collide.
 
 - **Honest playback.** Preview streams are badged as previews, always.
   Never present a 30-second clip as a full song.
-- **No dead buttons.** Every visible control must work, or not ship.
+- **No dead buttons.** Every visible control must work, or not ship. Give it a
+  `data-act` and add the action to `src/actions.js`; `test/actions.test.js`
+  fails otherwise.
 - **Keep the core light.** Vanilla JS + Vite, no native npm dependencies —
   `npm install` must work on a plain Windows machine without build tools.
-- **Brand:** gradient is for logo/play/progress/active states only.
+- **Brand:** black and white only. Color comes from the cover of the song that is playing. Flat and square: no shadows, no rounded boxes.
   Palette and rules live in the brand pack; don't invent new colors.
 - **Tests:** `npm test` must pass. New logic (queue, store, parsers) gets
   a unit test.

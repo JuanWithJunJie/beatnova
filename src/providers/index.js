@@ -1,41 +1,25 @@
-// Provider registry. Adding a provider = implementing the interface in
-// docs/providers.md and registering it here. Core UI never talks to a
-// specific service directly.
+// Provider registry, full songs only: YouTube Music, and Audius for
+// independent artists and the plain web build. Adding another means implementing the interface in
+// docs/providers.md and registering it here — preview-only sources do
+// not belong in this list.
 
 import { youtubeMusicProvider } from './youtube-music.js';
-import { itunesProvider } from './itunes.js';
-import { LocalProvider } from './local.js';
+import { audiusProvider } from './audius.js';
 
-export const localProvider = new LocalProvider();
-
-// Primary first: full songs (YouTube Music) before previews (iTunes).
-export const providers = [youtubeMusicProvider, itunesProvider, localProvider];
+export const providers = [youtubeMusicProvider, audiusProvider];
 
 export function getProvider(id) {
   return providers.find((p) => p.id === id) ?? null;
 }
 
-const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-/**
- * Merge provider results sanely: local files first, then full songs, then
- * previews; drop a preview when the same title+artist exists as a full
- * track. Pure + exported for tests.
- */
+/** Dedupe full tracks by id, order preserved. Pure + exported for tests. */
 export function mergeTracks(tracks) {
-  const rank = (t) => (t.provider === 'local' ? 0 : t.isPreview ? 2 : 1);
-  const fullKeys = new Set(
-    tracks.filter((t) => !t.isPreview).map((t) => `${norm(t.title)}|${norm(t.artist)}`),
-  );
   const seen = new Set();
-  return tracks
-    .filter((t) => {
-      if (seen.has(t.id)) return false;
-      seen.add(t.id);
-      if (t.isPreview && fullKeys.has(`${norm(t.title)}|${norm(t.artist)}`)) return false;
-      return true;
-    })
-    .sort((a, b) => rank(a) - rank(b));
+  return tracks.filter((t) => {
+    if (t.isPreview || seen.has(t.id)) return false;
+    seen.add(t.id);
+    return true;
+  });
 }
 
 /** Search every provider; one failing provider never sinks the others. */

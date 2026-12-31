@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseMusicSearchResults,
+  columnFacts,
   classifyYtmError,
   ytmAvailability,
   YtmUnavailableError,
@@ -82,37 +83,29 @@ test('availability matrix: desktop/dev/node yes, deployed web no', () => {
   assert.match(web.reason, /desktop app/);
 });
 
-test('provider is registered first (primary) and resolvable', () => {
-  assert.equal(providers[0].id, 'ytmusic');
+test('providers are YouTube Music and Audius, full songs only', () => {
+  assert.deepEqual(providers.map((p) => p.id), ['ytmusic', 'audius']);
   assert.equal(getProvider('ytmusic').name, 'YouTube Music');
-  assert.equal(getProvider('itunes').isPreviewProvider, true);
+  assert.equal(getProvider('itunes'), null);
 });
 
-test('merge: local > full > preview, preview dup of full track dropped', () => {
+test('merge: previews are dropped entirely, full tracks deduped', () => {
   const merged = mergeTracks([
     { id: 'itunes:1', provider: 'itunes', title: 'Despacito', artist: 'Luis Fonsi', isPreview: true },
     { id: 'ytmusic:x', provider: 'ytmusic', title: 'Despacito', artist: 'Luis Fonsi', isPreview: false },
-    { id: 'local:1', provider: 'local', title: 'Mine', artist: 'Me', isPreview: false },
     { id: 'itunes:2', provider: 'itunes', title: 'Other', artist: 'Someone', isPreview: true },
     { id: 'ytmusic:x', provider: 'ytmusic', title: 'Despacito', artist: 'Luis Fonsi', isPreview: false },
   ]);
-  assert.deepEqual(merged.map((t) => t.id), ['local:1', 'ytmusic:x', 'itunes:2']);
+  assert.deepEqual(merged.map((t) => t.id), ['ytmusic:x']);
 });
 
-test('searchAll falls back when YTM fails (bot-block simulation)', async () => {
+test('searchAll reports YTM failure honestly, no preview substitute', async () => {
   const fakeYtm = {
     id: 'ytmusic',
     async search() { throw new Error('YouTube blocked this connection with a bot check'); },
   };
-  const fakeItunes = {
-    id: 'itunes',
-    async search() {
-      return [{ id: 'itunes:1', provider: 'itunes', title: 'Song', artist: 'A', isPreview: true }];
-    },
-  };
-  const { tracks, errors } = await searchAll('song', { _providers: [fakeYtm, fakeItunes] });
-  assert.equal(tracks.length, 1);
-  assert.equal(tracks[0].provider, 'itunes');
+  const { tracks, errors } = await searchAll('song', { _providers: [fakeYtm] });
+  assert.equal(tracks.length, 0);
   assert.equal(errors.length, 1);
   assert.equal(errors[0].provider, 'ytmusic');
   assert.match(errors[0].message, /bot check/);
@@ -303,4 +296,15 @@ test('candidate chain falls through on probe 403, flags session problems', async
     ], probe),
     (err) => err.loginRequired === true,
   );
+});
+
+test('plain-text song rows still give artist and album', () => {
+  const row = (text, item_type = 'song') => ({ id: 'v1', item_type, title: 'Fade Into You', flex_columns: [{ title: { text: 'Fade Into You' } }, { title: { text } }] });
+  assert.deepEqual(columnFacts(row('Mazzy Star • So Tonight That I Might See • 4:56')), { artist: 'Mazzy Star', album: 'So Tonight That I Might See' });
+  assert.deepEqual(columnFacts(row('Video • Mazzy Star • 12M views • 4:56', 'video')), { artist: 'Mazzy Star', album: '' });
+  assert.deepEqual(columnFacts(row('Song • 1975 Band • 1:02:03')), { artist: '1975 Band', album: '' });
+  assert.deepEqual(columnFacts({}), { artist: '', album: '' });
+  assert.equal(parseMusicSearchResults([row('Mazzy Star • LP • 4:56')])[0].artist, 'Mazzy Star');
+  // Linked names still win.
+  assert.equal(parseMusicSearchResults([{ ...row('A • B • 1:00'), artists: [{ name: 'Linked' }] }])[0].artist, 'Linked');
 });

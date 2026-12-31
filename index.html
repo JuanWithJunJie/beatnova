@@ -1,19 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Beatnova</title>
-    <meta name="description" content="Beatnova is a free, open-source music player. No ads, no account needed." />
+    <meta name="description" content="Beatnova is a free, open-source music player. No ads, no tracking, no password." />
+    <!-- Cover hosts throttle requests that carry a referrer. -->
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Anybody (headings) + Figtree (body). System fallbacks in CSS keep
-         the app fully usable offline / in Tauri if fonts cannot load. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Anybody:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      // Apply the saved Black/White theme before first paint, so the
+      // wrong theme never flashes. Keep in step with src/customize.js.
+      try {
+        var saved = JSON.parse(localStorage.getItem('beatnova.settings.v1') || 'null');
+        var theme = saved && saved.theme;
+        var light = theme === 'light' || (theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#ffffff' : '#000000');
+      } catch (e) { /* defaults stay: Black */ }
+    </script>
   </head>
   <body>
     <div id="app"></div>
