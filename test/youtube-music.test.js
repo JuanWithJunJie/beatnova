@@ -83,8 +83,8 @@ test('availability matrix: desktop/dev/node yes, deployed web no', () => {
   assert.match(web.reason, /desktop app/);
 });
 
-test('YouTube Music is the only provider (full songs only)', () => {
-  assert.deepEqual(providers.map((p) => p.id), ['ytmusic']);
+test('providers are YouTube Music and Audius, full songs only', () => {
+  assert.deepEqual(providers.map((p) => p.id), ['ytmusic', 'audius']);
   assert.equal(getProvider('ytmusic').name, 'YouTube Music');
   assert.equal(getProvider('itunes'), null);
 });

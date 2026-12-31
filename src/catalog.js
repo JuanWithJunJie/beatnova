@@ -10,6 +10,8 @@
 
 import { youtubeMusicProvider } from './providers/youtube-music.js';
 import { diagnostics } from './diagnostics.js';
+import { AUDIUS_GENRES, isAudius } from './providers/audius.js';
+import { isRadio } from './providers/radio.js';
 
 const mix = (id, title, artists) => ({ id, title, artists });
 const query = (id, title, q) => ({ id, title, query: q });
@@ -87,7 +89,7 @@ export function matchFull(track, candidates) {
 const LOOKUP_LIMIT_MS = 25000;
 const REST_MS = 30 * 1000;
 
-export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limitMs = LOOKUP_LIMIT_MS } = {}) {
+export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limitMs = LOOKUP_LIMIT_MS, backup = null } = {}) {
   const legacyMatches = new Map();
   const fullAvailable = () => ytm.availability().available;
 
@@ -121,6 +123,17 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
     }
   };
 
+  // When YouTube Music cannot answer (always so in the plain web build),
+  // the backup catalog does. Its songs are full songs too.
+  const orBackup = async (first, second) => {
+    try { return await first(); } catch (err) {
+      if (!backup) throw err;
+      const found = await second().catch(() => null);
+      if (!found || (Array.isArray(found) ? !found.length : !found.songs?.length && !found.artists?.length)) throw err;
+      return found;
+    }
+  };
+
   const api = {
     fullAvailable,
     fullReachable: () => reachable(),
@@ -128,22 +141,30 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
 
     /** Full songs only. Throws honestly when YouTube Music cannot answer. */
     async songs(queryText, { limit = 20, force = false } = {}) {
-      const tracks = await askYtm(() => ytm.search(queryText, { limit }), { force });
-      return tracks.filter((t) => !t.isPreview);
+      return orBackup(async () => (await askYtm(() => ytm.search(queryText, { limit }), { force })).filter((t) => !t.isPreview), () => backup.search(queryText, { limit }));
     },
 
     async search(queryText, { force = false } = {}) {
-      const found = await askYtm(() => ytm.searchGrouped(queryText), { force });
-      return {
-        songs: (found.songs ?? []).filter((t) => !t.isPreview),
-        artists: found.artists ?? [],
-        albums: found.albums ?? [],
-      };
+      const independent = backup?.search(queryText, { limit: 12 }).catch(() => []);
+      const soon = () => Promise.race([independent, new Promise((done) => { setTimeout(done, 2000, []); })]); // an extra must not hold up the rest
+      return orBackup(async () => {
+        const found = await askYtm(() => ytm.searchGrouped(queryText), { force });
+        return {
+          songs: (found.songs ?? []).filter((t) => !t.isPreview),
+          artists: found.artists ?? [],
+          albums: found.albums ?? [],
+          ...(backup ? { independent: await soon() } : {}),
+        };
+      }, () => backup.searchGrouped(queryText));
     },
 
     async genre(id, { limit = 30 } = {}) {
       const genre = getGenre(id);
       if (!genre) throw new Error('That genre does not exist.');
+      if (backup && !reachable()) {
+        const found = await (AUDIUS_GENRES[id] ? backup.trending({ genre: AUDIUS_GENRES[id], limit }) : backup.search(genre.title, { limit })).catch(() => []);
+        if (found.length) return found;
+      }
       if (genre.query) {
         const tracks = await api.songs(genre.query, { limit });
         if (!tracks.length) throw new Error('Could not load this genre. Check your connection and try again.');
@@ -157,6 +178,7 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
 
     /** Top songs: YouTube Music explore/trending, country search as backup. */
     async chart(country = 'us', { limit = 50 } = {}) {
+      if (backup && !reachable()) return backup.trending({ limit });
       const sections = await askYtm(() => ytm.getTrending()).catch(() => []);
       const fromExplore = interleave(sections.map((s) => (s.tracks ?? []).filter((t) => !t.isPreview))).slice(0, limit);
       if (fromExplore.length >= 10) return fromExplore;
@@ -168,6 +190,7 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
     },
 
     async videos() {
+      if (!fullAvailable() && backup) return [];
       const sections = await askYtm(() => ytm.getTrending());
       return sections
         .map((s) => ({ ...s, tracks: (s.tracks ?? []).filter((t) => !t.isPreview) }))
@@ -175,12 +198,14 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
     },
 
     artist(id) {
+      if (isAudius(id) && backup) return backup.artist(id);
       if (/^itunes-(artist|album):/.test(String(id ?? ''))) {
         return Promise.reject(new Error('That artist was saved from the old preview catalog. Search the artist name to open the full page.'));
       }
       return askYtm(() => ytm.getArtistPage(id));
     },
     album(id) {
+      if (isAudius(id) && backup) return backup.album(id);
       if (/^itunes-(artist|album):/.test(String(id ?? ''))) {
         return Promise.reject(new Error('That album was saved from the old preview catalog. Search the album name to open the full page.'));
       }
@@ -207,6 +232,8 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
     },
 
     async streamUrl(track, options) {
+      if (isRadio(track.id)) return track.streamUrl;
+      if (isAudius(track.id) && backup) return backup.getStreamUrl(track);
       const full = track.provider === 'ytmusic' || String(track.id).startsWith('ytmusic:')
         ? track
         : await api.findFull(track);
@@ -220,6 +247,14 @@ export function createCatalog({ ytm = youtubeMusicProvider, now = Date.now, limi
     async similar(track, excludeIds = new Set()) {
       const fresh = (tracks) => tracks.filter((t) => !excludeIds.has(t.id) && !t.isPreview);
       let tracks = [];
+      if (isRadio(track.id)) return [];
+      if (isAudius(track.id) && backup) {
+        const [own, around] = await Promise.all([
+          backup.artist(track.artistId).then((a) => a.topTracks).catch(() => []),
+          backup.trending({ genre: track.genre, limit: 30 }).catch(() => []),
+        ]);
+        return fresh(interleave([own.slice(0, 5), around])).slice(0, 10);
+      }
       if (track.artistId && !String(track.artistId).startsWith('itunes')) {
         tracks = fresh(await api.artist(track.artistId).then((p) => p.topTracks).catch(() => []));
       }

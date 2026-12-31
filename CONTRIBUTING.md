@@ -31,7 +31,7 @@ issue before big work so efforts don't collide.
   fails otherwise.
 - **Keep the core light.** Vanilla JS + Vite, no native npm dependencies —
   `npm install` must work on a plain Windows machine without build tools.
-- **Brand:** gradient is for logo/play/progress/active states only.
+- **Brand:** black and white only. Color comes from the cover of the song that is playing. Flat and square: no shadows, no rounded boxes.
   Palette and rules live in the brand pack; don't invent new colors.
 - **Tests:** `npm test` must pass. New logic (queue, store, parsers) gets
   a unit test.

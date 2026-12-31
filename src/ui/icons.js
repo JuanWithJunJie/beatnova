@@ -48,6 +48,12 @@ export const ICON_PATHS = Object.freeze({
   user: '<circle cx="12" cy="8" r="4"/><path d="M5 20.5c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/>',
   switch: '<path d="M7 4 3.5 7.5 7 11"/><path d="M3.5 7.5H17a3.5 3.5 0 0 1 3.5 3.5"/><path d="m17 20 3.5-3.5L17 13"/><path d="M20.5 16.5H7A3.5 3.5 0 0 1 3.5 13"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+  radio: '<path d="M4 9.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M6 9.5 17 4"/><circle cx="9" cy="14.8" r="2.3"/><path d="M14.5 13h3M14.5 16.5h3"/>',
+  rewind: '<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5v4h4"/><path d="M12 8v4.3l2.8 1.7"/>',
+  mic: '<path d="M12 4a2.8 2.8 0 0 1 2.8 2.8v4.4a2.8 2.8 0 0 1-5.6 0V6.8A2.8 2.8 0 0 1 12 4Z"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6"/>',
+  minus: '<path d="M5 12h14"/>',
+  poster: '<path d="M6 3.5h12v17H6Z"/><path d="M9 7h6v6H9ZM9 17h6"/>',
+  voice: '<path d="M9 5.5a3 3 0 0 1 0 6 3 3 0 0 1 0-6ZM3.5 19c.6-3 2.6-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><path d="m16 8 5 5m0-5-5 5"/>',
   sort: '<path d="M4 7h11M4 12h7.5M4 17h4.5"/><path d="M17.5 10v8.5M14.5 15.5l3 3 3-3"/>',
 });
 
@@ -60,10 +66,4 @@ export function icon(name, size = 22) {
   return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
-/** The wave logo in one color: currentColor, so it follows the theme. */
-export function logo(size = 32) {
-  const bars = [[106, 192, 128], [172, 144, 224], [238, 88, 336], [304, 144, 224], [370, 192, 128]]
-    .map(([x, y, h]) => `<rect x="${x}" y="${y}" width="42" height="${h}" rx="21"/>`).join('');
-  const spark = '<path d="M414 58Q418.7 84.5 428.8 89.2Q433.5 99.3 460 104Q433.5 108.7 428.8 118.8Q418.7 123.5 414 150Q409.3 123.5 399.2 118.8Q394.5 108.7 368 104Q394.5 99.3 399.2 89.2Q409.3 84.5 414 58Z"/>';
-  return `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true" focusable="false">${bars}${spark}</svg>`;
-}
+export { logo } from './logo.js';

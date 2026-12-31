@@ -1,10 +1,11 @@
 // The way in: Continue with Discord, or pick/make a profile on this
 // device. Discord is the only OAuth provider (docs/auth.md).
 
-import { esc } from '../ui/html.js';
+import { esc, plural } from '../ui/html.js';
 import { icon, logo } from '../ui/icons.js';
 import { PROFILE_SHADES, profileShade, shadeInk } from '../profiles.js';
 import { GENRES } from '../catalog.js';
+import { NAME, TAGLINE } from '../brand.js';
 
 export function avatar(profile, cls = '') {
   const initial = esc((profile.name || '?').trim().charAt(0).toUpperCase());
@@ -23,10 +24,13 @@ const oauth = (providers, state, isDesktop) => (providers.length ? `
   </form>` : ''}
   <div class="or">or make a profile on this device</div>` : '');
 
+const count = ({ songs, playlists, empty }) => (empty ? 'No music yet' : [songs && plural(songs, 'liked song'), playlists && plural(playlists, 'playlist')].filter(Boolean).join(', ') || 'Has music');
+
 const picker = (profiles) => `
   <h1>Who’s listening?</h1>
+  <p class="lead">Everything each of you saved is still here.</p>
   <div class="people">${profiles.list.map((p) => `
-    <button data-act="pick-profile" data-id="${esc(p.id)}">${avatar(p, 'xl')}<span>${esc(p.name)}</span></button>`).join('')}
+    <button data-act="pick-profile" data-id="${esc(p.id)}">${avatar(p, 'xl')}<span>${esc(p.name)}</span><small>${count(profiles.count(p.id))}</small></button>`).join('')}
     <button data-act="new-profile"><span class="avatar xl add">${icon('plus', 34)}</span><span>Add profile</span></button></div>`;
 
 const create = (profiles, providers, state, isDesktop) => `
@@ -49,9 +53,9 @@ export function auth({ profiles, state, authProviders, isDesktop }) {
   const creating = state.authCreate || !profiles.list.length;
   return `
     <div class="auth">
-      <div class="auth-art" aria-hidden="true">${Array.from({ length: 13 }, (_, i) => `<i style="--h:${[34, 58, 44, 76, 62, 92, 70, 100, 66, 84, 50, 64, 38][i]}%;--d:${(i * 0.37) % 2.1}s"></i>`).join('')}</div>
+      <div class="auth-art" aria-hidden="true">${logo(100)}<p>${TAGLINE}</p></div>
       <main class="auth-panel"><div class="auth-inner">
-        <div class="brand">${logo(36)}<b>Beatnova</b></div>
+        <div class="brand">${logo(36)}<b>${NAME}</b></div>
         ${state.authError ? `<p class="auth-error" role="alert">${icon('alert', 18)}<span>${esc(state.authError)}</span></p>` : ''}
         ${creating ? create(profiles, authProviders, state, isDesktop) : picker(profiles)}
       </div></main>

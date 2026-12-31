@@ -1,11 +1,12 @@
-// Provider registry. Beatnova is full-songs only: YouTube Music is the
-// one provider. Adding another means implementing the interface in
+// Provider registry, full songs only: YouTube Music, and Audius for
+// independent artists and the plain web build. Adding another means implementing the interface in
 // docs/providers.md and registering it here — preview-only sources do
 // not belong in this list.
 
 import { youtubeMusicProvider } from './youtube-music.js';
+import { audiusProvider } from './audius.js';
 
-export const providers = [youtubeMusicProvider];
+export const providers = [youtubeMusicProvider, audiusProvider];
 
 export function getProvider(id) {
   return providers.find((p) => p.id === id) ?? null;

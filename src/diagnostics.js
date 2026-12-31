@@ -3,6 +3,8 @@
 // sent exactly, instead of guessed at. On-device only, capped, and it
 // never contains tokens, cookies or stream URLs (hosts only).
 
+import { NAME } from './brand.js';
+
 export const DIAGNOSTICS_KEY = 'beatnova.diagnostics';
 export const MAX_DIAGNOSTIC_ENTRIES = 200;
 
@@ -36,7 +38,7 @@ export function createDiagnostics(storage = globalThis.localStorage, { now = Dat
     clear() { entries = []; persist(); },
     format({ version = '', env = '' } = {}) {
       const head = [
-        `Beatnova diagnostics${version ? ` v${version}` : ''}${env ? ` (${env})` : ''}`,
+        `${NAME} diagnostics${version ? ` v${version}` : ''}${env ? ` (${env})` : ''}`,
         `Generated ${new Date(now()).toISOString()}`,
         '',
       ];

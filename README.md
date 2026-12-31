@@ -16,8 +16,8 @@ stays on your device.
 > (anonymous, unofficial Innertube) powers search, albums, artists,
 > charts and genres in the **desktop app** and in **web dev**
 > (`npm run dev`, via a dev proxy). A deployed web build can't call
-> Innertube (no CORS headers), so there it shows an honest error
-> instead of music. YouTube can bot-block some IPs (datacenter/VPN) or
+> Innertube (no CORS headers), so there **Audius** (full songs from
+> independent artists) and live **radio** play instead. YouTube can bot-block some IPs (datacenter/VPN) or
 > demand login/PO token at any time — failures show a clear error with
 > retry (Settings > Diagnostics has the exact stage that failed),
 > never a crash and never a preview. Using YouTube Music this way may
@@ -27,8 +27,9 @@ stays on your device.
 ## Features
 
 - **Strictly black and white.** Black theme, White theme, or match your
-  device (top-bar switch, `T`, or Settings). Only cover art keeps color.
-  The seek bar is drawn as wave bars, like the logo.
+  device (top-bar switch, `T`, or Settings). Covers are
+  printed in black and white dots, and the song that is playing is the
+  only thing in color (Settings > Appearance to always show color).
 - **Full songs only** through the YouTube Music provider (desktop + web
   dev): search any song, open any artist or album, play it all. No
   previews, no 30-second clips.
@@ -45,7 +46,14 @@ stays on your device.
   followed artists; listening history.
 - **Player**: queue with drag to reorder, shuffle, repeat, sleep timer,
   fades, speed, media keys, and similar songs when the queue ends.
-- **Full screen player** with synced lyrics; click a line to jump to it.
+- **Karaoke** (`K`): lyrics fill word by word, with a count-in after
+  breaks. Songs from Audius can also have their vocals lowered.
+- **Full screen player** with synced lyrics; click a line to jump to it,
+  nudge the timing if it is off. Lyrics you opened work offline.
+- **Live radio**: thousands of stations by style, country or name.
+- **Your sound**: your minutes, top songs, artists and hours.
+- **Posters**: save any song as a printed-dot picture.
+- **Picks up where you left off**: queue, song and second.
 - **Profiles**: several people can share a device, each with their own
   library. Discord sign-in built in, no setup
   ([docs/auth.md](docs/auth.md)).
@@ -75,6 +83,7 @@ Open http://127.0.0.1:5173, make a profile and press play.
 npm test        # unit tests: queue, store, provider parsers, fallback
 npm run test:live  # live YouTube Music smoke test (network-dependent)
 npm run build   # production build into dist/
+node scripts/logo.mjs  # redraw the logo files from src/ui/logo.js
 ```
 
 ## Desktop
@@ -102,11 +111,12 @@ Discord): [docs/auth.md](docs/auth.md).
 ## Your data and privacy
 
 There is no Beatnova server, no account sync and no tracking. Each
-profile's library (likes, playlists, history) and listening data
+profile's library (likes, playlists, history), its queue and listening data
 (plays, skips, likes, searches — capped at the last 2,000 events) live
 in local storage on your device, per profile. Home recommendations
-are computed from that data locally. Export or clear everything in
-Settings > Your data; deleting a profile deletes its data with it.
+are computed from that data locally. Signing out keeps
+all of it. To move to another device, save a backup there and restore it on
+the other one. Export or clear everything in Settings > Your data; deleting a profile deletes its data with it.
 
 ## How it works
 
@@ -117,19 +127,25 @@ src/
   catalog.js           One place to ask for music; full songs only
   diagnostics.js       Last YouTube Music stages, copyable from Settings
   views/               One file per kind of page
-  ui/                  Icons, shared markup, menus, dialogs, wave bars
+  ui/                  Icons, logo, shared markup, menus, dialogs, seek bar, posters
   player/controller.js Audio, retries, fades, sleep timer, media keys
+  player/deck.js       Two audio elements as one; lowers vocals
   player/queue.js      Pure queue logic (shuffle/repeat/order)
   store.js             One profile's library, with backup and restore
+  session.js           Where you left off, per profile
+  stats.js             Your sound, worked out from the events
+  brand.js             The name, in one place
   events.js            Listening events + home recommendation ranking
   profiles.js          Profiles on this device
   customize.js         Device settings
   auth.js              Discord OAuth helpers
-  lyrics.js            LRCLIB synced lyrics + LRC parsing
+  lyrics.js            LRCLIB lyrics, word timing, karaoke, offline shelf
   style.css            Design tokens and layout
   providers/
     index.js           Registry + search-all fan-out + merge/dedupe
     youtube-music.js   YouTube Music (Innertube): full songs, anonymous
+    audius.js          Audius: full songs from independent artists
+    radio.js           Radio Browser: live stations
 src-tauri/             Desktop shell (Tauri v2)
 test/                  node:test suites
 docs/                  Provider, desktop, and auth guides

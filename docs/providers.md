@@ -74,6 +74,8 @@ Rules that keep the app honest and robust:
 | Provider | File | Plays | Notes |
 |---|---|---|---|
 | YouTube Music | `src/providers/youtube-music.js` | Full songs (anonymous) | Innertube via `youtubei.js`; see CORS matrix + ToS note below |
+| Audius | `src/providers/audius.js` | Full songs from independent artists | Open API, CORS allowed, so it also works in a deployed web build |
+| Radio Browser | `src/providers/radio.js` | Live stations | Community directory; HTTPS streams only. Used by the Radio page, not by search |
 
 Search merges providers and drops anything flagged as a preview.
 One provider failing never sinks search; its error is shown honestly.
@@ -87,7 +89,7 @@ decides how (or whether) this provider works:
 |---|---|---|
 | Tauri desktop | The app's Rust `ytm_fetch` command (headers as plain JSON, host allowlist in Rust) | ✅ intended path |
 | Web dev (`npm run dev`) | Vite dev proxy routes by host: `www.youtube.com` → `/yt-player`, `music.youtube.com` → `/ytm-proxy` (see `vite.config.js`) | ✅ for development |
-| Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; honest error, no previews |
+| Deployed web | Browser fetch is CORS-blocked | ❌ provider reports unavailable; Audius answers instead (`src/catalog.js`, `backup`) |
 | Node (`npm run test:live`) | Direct fetch | ✅ if the IP isn't bot-blocked |
 
 Stream resolution follows the Metrolist/InnerTubeX behavior model

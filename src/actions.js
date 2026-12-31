@@ -9,6 +9,7 @@ import { SORTS, arrange } from './views/collection.js';
 import { DEFAULT_SHELVES } from './catalog.js';
 import { diagnostics } from './diagnostics.js';
 import { VERSION } from './views/settings.js';
+import { drawPoster } from './ui/poster.js';
 
 const SETTING_NUMBERS = new Set(['fade', 'speed']);
 
@@ -81,6 +82,16 @@ export function createActions(ctx) {
     });
   }
 
+  async function poster(track) {
+    toast('Printing your poster');
+    const picture = await drawPoster(track, { light: document.documentElement.dataset.theme === 'light' }).catch(() => null);
+    if (!picture) { toast('The poster could not be made. Try another song.'); return; }
+    const url = URL.createObjectURL(picture);
+    Object.assign(document.createElement('a'), { href: url, download: `${track.title} - ${track.artist}.png`.replace(/[\\/:*?"<>|]+/g, ' ') }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('Poster saved to your downloads');
+  }
+
   function trackMenu(at, track, { playlistId = null } = {}) {
     const { store } = ctx;
     const liked = store.isLiked(track.id);
@@ -109,6 +120,7 @@ export function createActions(ctx) {
           toast('Removed from playlist', { label: 'Undo', run: () => { store.addToPlaylist(playlistId, track, index); ctx.libraryChanged(); } });
         },
       }] : []),
+      ...(track.artwork && !track.live ? [{ label: 'Save as poster', icon: 'poster', run: () => poster(track) }] : []),
       ...(track.artistId || track.albumId ? ['line'] : []),
       ...(track.artistId ? [{ label: 'Go to artist', icon: 'user', run: () => ctx.go(link.artist(track.artistId)) }] : []),
       ...(track.albumId ? [{ label: 'Go to album', icon: 'disc', run: () => ctx.go(link.album(track.albumId)) }] : []),
@@ -175,6 +187,10 @@ export function createActions(ctx) {
     'close-panel': () => ctx.setPanel(null),
     'open-stage': () => ctx.openStage(),
     'close-stage': () => ctx.closeStage(),
+    'open-karaoke': () => ctx.openStage({ karaoke: true }),
+    'toggle-karaoke': () => ctx.openStage({ karaoke: !ctx.state.karaoke }),
+    'lyric-shift': (el) => ctx.shiftLyrics(Number(el.dataset.value)),
+    vocals: () => ctx.lowerVocals(!player.audio.vocalsLowered),
 
     // ---- queue ----
     'queue-play': (el) => player.jump(Number(el.dataset.value)),
@@ -199,6 +215,12 @@ export function createActions(ctx) {
       if (track) trackMenu(at, track, list.meta);
     },
     'new-playlist': () => newPlaylist(),
+    'queue-playlist': (el) => {
+      const tracks = ctx.store.getPlaylist(el.dataset.id)?.tracks ?? [];
+      tracks.forEach((t) => queue.add(t));
+      ctx.queueChanged();
+      toast(`Added ${plural(tracks.length, 'song')} to the queue`);
+    },
     'edit-playlist': (el) => {
       const p = ctx.store.getPlaylist(el.dataset.id);
       openDialog({
@@ -286,7 +308,7 @@ export function createActions(ctx) {
     },
     export: () => {
       const url = URL.createObjectURL(new Blob([ctx.store.exportBackup()], { type: 'application/json' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: 'beatnova-library.json' });
+      const a = Object.assign(document.createElement('a'), { href: url, download: `beatnova-library-${new Date().toISOString().slice(0, 10)}.json` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       toast('Backup downloaded');
@@ -317,6 +339,7 @@ export function createActions(ctx) {
     // ---- profiles ----
     'profile-menu': (el) => openMenu(el, [
       { heading: ctx.profiles.active.name },
+      { label: 'Your sound', icon: 'rewind', run: () => ctx.go('#/sound') },
       { label: 'Profile', icon: 'user', run: () => ctx.go('#/settings/account') },
       { label: 'Settings', icon: 'settings', run: () => ctx.go('#/settings/playback') },
       'line',
@@ -349,9 +372,16 @@ export function createSubmits(ctx) {
         form.elements.name.focus();
         return;
       }
-      ctx.profiles.add({ name, color: data.get('shade') });
-      ctx.enter({ shelves: data.getAll('genre') });
+      const fresh = () => { ctx.profiles.add({ name, color: data.get('shade') }); ctx.enter({ shelves: data.getAll('genre') }); };
+      // The same name is usually the same person coming back: open what
+      // they saved instead of an empty profile that looks like lost music.
+      const known = ctx.profiles.named(name);
+      if (!known) { fresh(); return; }
+      ctx.profiles.select(known.id);
+      ctx.enter();
+      toast(`Welcome back, ${known.name}. Your music is here.`, { label: 'Make a new profile instead', run: () => { ctx.signOut(); fresh(); } });
     },
+    'radio-find': (form) => { const q = form.elements.q.value.trim(); ctx.go(q ? `#/radio/${encodeURIComponent(`find:${q}`)}` : '#/radio'); },
     'oauth-paste': (form) => ctx.finishOAuthPaste(form.elements.link.value),
     'save-profile': (form) => {
       const name = form.elements.name.value.trim();
@@ -376,6 +406,7 @@ export function createInputs(ctx) {
     },
     'table-filter': (input) => { ctx.state.table.filter = input.value; ctx.paintTable(); },
     volume: (input) => ctx.player.setVolume(Number(input.value)),
+    'radio-country': (select) => ctx.go(select.value ? `#/radio/${encodeURIComponent(`in:${select.value}`)}` : '#/radio'),
     country: (select) => ctx.updateSettings({ country: select.value }),
   };
 }

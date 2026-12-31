@@ -24,8 +24,8 @@ function browse({ store }) {
 
 const FILTERS = [['all', 'All'], ['songs', 'Songs'], ['artists', 'Artists'], ['albums', 'Albums']];
 
-function results(ctx, query, { songs, artists, albums }) {
-  if (!songs.length && !artists.length && !albums.length) {
+function results(ctx, query, { songs, artists, albums, independent = [] }) {
+  if (!songs.length && !artists.length && !albums.length && !independent.length) {
     return empty('search', `Nothing found for “${query}”`, 'Check the spelling, or try just the artist or the song title.');
   }
   const f = ctx.state.searchFilter;
@@ -48,6 +48,7 @@ function results(ctx, query, { songs, artists, albums }) {
   if (all && artists.length) parts.push(shelf('Artists', artists.map(artistCard).join('')));
   if (all && albums.length) parts.push(shelf('Albums', albums.map((a) => albumCard(a, albumSub(a))).join('')));
   if (all && songs.length > 5) parts.push(`<section class="section"><div class="section-head"><h2>More songs</h2></div>${trackList(ctx, songs.slice(5, 15), meta)}</section>`);
+  if (all && independent.length) parts.push(shelf('Independent artists', trackCards(ctx, independent, { key: `audius:${query}`, label: `Audius: ${query}` }), { note: 'Full songs from Audius' }));
   return parts.join('');
 }
 const none = (what, query) => empty('search', `No ${what} for “${query}”`, 'Try one of the other tabs.');

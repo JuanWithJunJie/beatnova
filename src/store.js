@@ -3,6 +3,8 @@
 // Persists to a storage adapter (localStorage in the app, in-memory in
 // tests). Track objects are stored as plain metadata.
 
+import { NAME } from './brand.js';
+
 export const LIBRARY_KEY = 'beatnova.v1';
 const MAX_RECENTS = 50;
 const MAX_SEARCHES = 8;
@@ -53,13 +55,15 @@ function sanitizeAlbum(album) {
 // play again, so they are dropped on load instead of left as dead rows.
 function sanitizeTrack(track) {
   if (!track || !track.id || track.provider === 'local') return null;
-  return { ...track, streamUrl: track.streamUrl ?? null };
+  const { source, ...rest } = track;
+  return { ...rest, streamUrl: track.streamUrl ?? null };
 }
 
 export class Store {
-  constructor(storage, key = LIBRARY_KEY) {
+  constructor(storage, key = LIBRARY_KEY, { onProblem = null } = {}) {
     this.storage = storage;
     this.key = key;
+    this.onProblem = onProblem; // told when the device refuses to save
     this.reset();
     this.volume = 0.8;
     this.load();
@@ -76,13 +80,26 @@ export class Store {
   }
 
   load() {
+    let raw = null;
     try {
-      const raw = this.storage.getItem(this.key);
+      raw = this.storage.getItem(this.key);
       if (raw) this.#read(JSON.parse(raw));
     } catch {
-      // Corrupt storage should never brick the app.
+      // Corrupt storage should never brick the app, and the next save must
+      // not destroy what might still be rescued: keep a copy aside.
       this.reset();
+      try { if (raw) this.storage.setItem(`${this.key}.damaged`, raw); } catch { /* no room for the copy */ }
     }
+  }
+
+  /** Take over what another tab or window saved. */
+  reload() {
+    this.reset();
+    this.load();
+  }
+
+  get isEmpty() {
+    return !this.liked.size && !this.playlists.length && !this.savedAlbums.size && !this.followedArtists.size;
   }
 
   #read(data) {
@@ -134,11 +151,28 @@ export class Store {
   }
 
   save() {
+    clearTimeout(this.pending);
+    this.pending = null;
     try {
       this.storage.setItem(this.key, JSON.stringify(this.snapshot()));
-    } catch {
-      // Storage full/blocked: keep running in-memory.
+      return true;
+    } catch (err) {
+      // Storage full/blocked: keep running in-memory, but say so.
+      this.onProblem?.(err);
+      return false;
     }
+  }
+
+  /** Save soon: for things that change many times a second. */
+  saveSoon(ms = 400) {
+    clearTimeout(this.pending);
+    this.pending = setTimeout(() => this.save(), ms);
+    this.pending.unref?.();
+  }
+
+  /** Write anything still waiting, before the page goes away. */
+  flush() {
+    if (this.pending) this.save();
   }
 
   // ---- backup ----
@@ -154,7 +188,7 @@ export class Store {
     let data;
     try { data = JSON.parse(text); } catch { data = null; }
     if (data?.format !== BACKUP_FORMAT || !data.library || typeof data.library !== 'object') {
-      throw new Error('That file is not a Beatnova backup.');
+      throw new Error(`That file is not a ${NAME} backup.`);
     }
     const incoming = new Store(memoryStorage());
     incoming.#read(data.library);
@@ -267,6 +301,15 @@ export class Store {
     return true;
   }
 
+  /** Move a song inside its playlist. */
+  moveInPlaylist(playlistId, from, to) {
+    const tracks = this.getPlaylist(playlistId)?.tracks;
+    if (!tracks?.[from] || !tracks[to] || from === to) return false;
+    tracks.splice(to, 0, ...tracks.splice(from, 1));
+    this.save();
+    return true;
+  }
+
   removeFromPlaylist(playlistId, trackId) {
     const playlist = this.getPlaylist(playlistId);
     if (!playlist) return false;
@@ -352,6 +395,6 @@ export class Store {
 
   setVolume(v) {
     this.volume = Math.min(1, Math.max(0, v));
-    this.save();
+    this.saveSoon();
   }
 }

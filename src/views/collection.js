@@ -22,7 +22,9 @@ export function tableRows(ctx) {
   const { source, meta, filter, sort } = ctx.state.table;
   const tracks = arrange(source, { filter, sort });
   if (!tracks.length) return `<p class="nothing">No song here matches “${esc(filter)}”.</p>`;
-  return trackList(ctx, tracks, meta);
+  // In its own order, a playlist can be rearranged by dragging.
+  const movable = Boolean(meta?.playlistId) && sort === 'added' && !filter.trim();
+  return trackList(ctx, tracks, meta, { movable });
 }
 
 function table(ctx, tracks, meta) {
@@ -61,6 +63,7 @@ export function playlist(ctx, { id }) {
       ${header({ cover: playlistArt(p, { size: 500, eager: true }), type: 'Playlist', title: p.name, about: p.description, sub: total(p.tracks) })}
       <div class="actions">
         ${p.tracks.length ? `${entityPlay('playlist', id, p.name, 'play-big', 26)}${shuffle('playlist', id, p.name)}` : ''}
+        ${p.tracks.length ? `<button class="icon-btn" data-act="queue-playlist" data-id="${esc(id)}" aria-label="Add all to queue" title="Add all to queue">${icon('queue')}</button>` : ''}
         <button class="icon-btn" data-act="edit-playlist" data-id="${esc(id)}" aria-label="Edit playlist">${icon('edit')}</button>
         <button class="btn btn-danger" data-act="delete-playlist" data-id="${esc(id)}">${icon('trash', 18)}Delete playlist</button>
       </div>

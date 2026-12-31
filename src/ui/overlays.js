@@ -105,7 +105,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 /** fields: [{ name, label, value, placeholder, multiline, required, max }] */
-export function openDialog({ title, body = '', fields = [], confirm = 'Save', danger = false, onConfirm }) {
+export function openDialog({ title, body = '', fields = [], choices = [], confirm = 'Save', cancel = 'Cancel', danger = false, onConfirm }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'dialog';
   dialog.setAttribute('aria-labelledby', 'dialog-title');
@@ -113,6 +113,7 @@ export function openDialog({ title, body = '', fields = [], confirm = 'Save', da
     <form method="dialog" novalidate>
       <h2 id="dialog-title">${esc(title)}</h2>
       ${body ? `<p>${esc(body)}</p>` : ''}
+      ${choices.length ? `<div class="choices" role="radiogroup">${choices.map((c, i) => `<label class="choice"><input type="radio" name="choice" value="${esc(c.value)}" ${i ? '' : 'checked'} /><span><b>${esc(c.label)}</b><small>${esc(c.note ?? '')}</small></span></label>`).join('')}</div>` : ''}
       ${fields.map((f) => `
         <label class="field"><span>${esc(f.label)}</span>
           ${f.multiline
@@ -121,7 +122,7 @@ export function openDialog({ title, body = '', fields = [], confirm = 'Save', da
         </label>`).join('')}
       <p class="field-error" role="alert">${icon('alert', 18)}<span class="field-error-text"></span></p>
       <div class="dialog-actions">
-        <button type="button" class="btn" value="cancel">Cancel</button>
+        <button type="button" class="btn" value="cancel">${esc(cancel)}</button>
         <button type="submit" class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${esc(confirm)}</button>
       </div>
     </form>`;

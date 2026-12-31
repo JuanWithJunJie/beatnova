@@ -58,13 +58,13 @@ test('theme tokens are exactly the Black and White palettes', () => {
   const dark = tokens(css.slice(css.indexOf(':root {'), css.indexOf("[data-theme='light']")));
   const light = tokens(css.slice(css.indexOf("[data-theme='light']"), css.indexOf("[data-density='compact']")));
   assert.deepEqual(dark, {
-    '--bg': '#000000', '--panel': '#121212', '--raised': '#1f1f1f', '--hover': '#2a2a2a',
-    '--line': '#333333', '--ink': '#ffffff', '--dim': '#a7a7a7',
+    '--bg': '#000000', '--panel': '#000000', '--raised': '#141414', '--hover': '#1f1f1f',
+    '--line': '#2e2e2e', '--ink': '#ffffff', '--dim': '#a3a3a3',
     '--accent': '#ffffff', '--on-accent': '#000000',
   });
   assert.deepEqual(light, {
-    '--bg': '#ededed', '--panel': '#ffffff', '--raised': '#f3f3f3', '--hover': '#e5e5e5',
-    '--line': '#d6d6d6', '--ink': '#000000', '--dim': '#595959',
+    '--bg': '#ffffff', '--panel': '#ffffff', '--raised': '#f2f2f2', '--hover': '#e6e6e6',
+    '--line': '#d4d4d4', '--ink': '#000000', '--dim': '#5c5c5c',
     '--accent': '#000000', '--on-accent': '#ffffff',
   });
 });

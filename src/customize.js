@@ -5,6 +5,7 @@
 //                          from "system" (Match device) when saved so
 //   html[data-density]     "comfortable" | "compact"
 //   html[data-sidebar]     "expanded" | "collapsed"
+//   html[data-covers]      "print" (dots, color while playing) | "color"
 //   html[data-motion]      "on" | "off"
 // The interface is strictly black and white; the tokens live in
 // src/style.css. Only photos (covers, artist and profile pictures)
@@ -21,11 +22,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   discordRpc: true,
   fade: 0,
   speed: 1,
+  covers: 'print',
   country: 'us',
 });
 
 // Browser chrome color per resolved theme (matches --bg in style.css).
-export const THEME_COLORS = Object.freeze({ dark: '#000000', light: '#ededed' });
+export const THEME_COLORS = Object.freeze({ dark: '#000000', light: '#ffffff' });
 
 export const FADE_STEPS = Object.freeze([0, 2, 4, 8]);
 export const SPEED_STEPS = Object.freeze([0.75, 1, 1.25, 1.5]);
@@ -48,6 +50,7 @@ export function normalizeSettings(input) {
     discordRpc: src.discordRpc !== false,
     fade: oneOf(src.fade, FADE_STEPS, d.fade),
     speed: oneOf(src.speed, SPEED_STEPS, d.speed),
+    covers: oneOf(src.covers, ['print', 'color'], d.covers),
     country: /^[a-z]{2}$/.test(src.country) ? src.country : d.country,
   };
 }
@@ -89,6 +92,7 @@ export function applySettings(settings, rootEl, { prefersLight = false } = {}) {
   Object.assign(rootEl.dataset, {
     theme,
     density: normalized.density,
+    covers: normalized.covers,
     sidebar: normalized.sidebarCollapsed ? 'collapsed' : 'expanded',
     motion: normalized.motion ? 'on' : 'off',
   });

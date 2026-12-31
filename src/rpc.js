@@ -9,10 +9,11 @@
 // a coalescing queue — pipe IO happens on a background thread with
 // timeouts, so a hung Discord can never freeze the window.
 
+import { NAME } from './brand.js';
 import { diagnostics } from './diagnostics.js';
 
 export const RPC_BUTTON = Object.freeze({
-  label: 'Get Beatnova',
+  label: `Get ${NAME}`,
   url: 'https://github.com/whoszyx/beatnova/releases',
 });
 
@@ -35,12 +36,12 @@ export function buildActivity({ track, playing, position = 0, duration = 0, now 
   const activity = {
     type: 2, // Listening
     details: trunc(track.title),
-    state: trunc(playing ? track.artist : `${track.artist || 'Beatnova'} · Paused`),
+    state: trunc(playing ? track.artist : `${track.artist || NAME} · Paused`),
     assets: {
       // Cover art URL when we have one; otherwise the "beatnova" art
       // asset uploaded in the Discord developer portal (docs/desktop.md).
       large_image: /^https:\/\//.test(track.artwork ?? '') ? track.artwork : 'beatnova',
-      large_text: trunc(track.album || 'Beatnova'),
+      large_text: trunc(track.album || NAME),
       small_text: playing ? 'Playing' : 'Paused',
     },
     buttons: [{ ...RPC_BUTTON }],

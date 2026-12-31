@@ -17,7 +17,7 @@
         var theme = saved && saved.theme;
         var light = theme === 'light' || (theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
         document.documentElement.dataset.theme = light ? 'light' : 'dark';
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#ededed' : '#000000');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#ffffff' : '#000000');
       } catch (e) { /* defaults stay: Black */ }
     </script>
   </head>

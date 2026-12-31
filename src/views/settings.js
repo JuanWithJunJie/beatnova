@@ -7,8 +7,9 @@ import { GENRES, DEFAULT_SHELVES } from '../catalog.js';
 import { PROFILE_SHADES } from '../profiles.js';
 import { diagnostics } from '../diagnostics.js';
 import { avatar } from './auth.js';
+import { NAME } from '../brand.js';
 
-export const VERSION = '0.6.5';
+export const VERSION = '0.7.0';
 const REPO = 'https://github.com/whoszyx/beatnova';
 
 export const SHORTCUTS = [
@@ -16,7 +17,7 @@ export const SHORTCUTS = [
   ['Shift + →', 'Forward 10 seconds'], ['Shift + ←', 'Back 10 seconds'],
   ['Shift + ↑', 'Volume up'], ['Shift + ↓', 'Volume down'], ['M', 'Mute'],
   ['L', 'Like the current song'], ['S', 'Shuffle'], ['R', 'Repeat'],
-  ['Q', 'Queue'], ['Y', 'Lyrics'], ['F', 'Full screen player'], ['T', 'Black / White theme'], ['/', 'Search'], ['?', 'This list'],
+  ['Q', 'Queue'], ['Y', 'Lyrics'], ['F', 'Full screen player'], ['K', 'Karaoke'], ['T', 'Black / White theme'], ['/', 'Search'], ['?', 'This list'],
 ];
 
 const row = (label, help, control) => `
@@ -47,8 +48,8 @@ const sections = {
     const { available, reason } = catalog.ytmStatus();
     return `
       ${row('Full songs from YouTube Music', available
-        ? 'Every song, album and chart plays in full. There are no previews.'
-        : reason,
+        ? 'Every song, album and chart plays in full. Full songs from Audius fill in when it does not answer.'
+        : `${esc(reason)} Until then, songs come from Audius.`,
       available ? '<span class="tag">On</span>' : '<span class="tag">Desktop only</span>')}
       ${row('Discord Rich Presence', isDesktop
         ? 'Show the song you are playing on your Discord profile. Needs the Discord desktop app open, with activity sharing on in Discord settings.'
@@ -60,6 +61,7 @@ const sections = {
   }],
   appearance: ['Appearance', ({ settings }) => `
     ${row('Theme', 'Black, White, or follow your device.', choose('theme', settings.theme, [['dark', 'Black'], ['light', 'White'], ['system', 'Match device']], 'Theme'))}
+    ${row('Covers', 'Printed: covers are black and white dots, and the song you play turns to color.', choose('covers', settings.covers, [['print', 'Printed'], ['color', 'Color']], 'Covers'))}
     ${row('List spacing', '', choose('density', settings.density, [['comfortable', 'Comfortable'], ['compact', 'Compact']], 'List spacing'))}
     ${row('Small sidebar', 'Show only covers in your library.', toggle('sidebarCollapsed', settings.sidebarCollapsed, 'Small sidebar'))}
     ${row('Animations', 'Always off when your device asks for reduced motion.', toggle('motion', settings.motion, 'Animations'))}`],
@@ -70,8 +72,9 @@ const sections = {
         <button class="chip big" data-act="toggle-shelf" data-value="${g.id}" aria-pressed="${on.includes(g.id)}">${on.includes(g.id) ? icon('check', 16) : icon('plus', 16)}${esc(g.title)}</button>`).join('')}</div>`;
   }],
   data: ['Your data', ({ store, events }) => `
-    <p class="set-intro">Everything here stays on this device. There is no Beatnova server, no account sync and no tracking: your library and listening data are yours, and home recommendations are worked out from them locally.</p>
+    <p class="set-intro">Everything here stays on this device. There is no ${NAME} server, no account sync and no tracking: your library and listening data are yours, and home recommendations are worked out from them locally.</p>
     ${row('Back up your library', `${plural(store.liked.size, 'liked song')}, ${plural(store.playlists.length, 'playlist')}, ${plural(store.savedAlbums.size, 'album')} and ${plural(store.followedArtists.size, 'artist')}, as one file.`, '<button class="btn" data-act="export">Download backup</button>')}
+    ${row('Move to another device', 'Download the backup here, then restore it there. Likes, playlists, albums, artists and home genres all come along.', '')}
     ${row('Restore a backup', 'Adds what is in the file. Nothing you have now is removed.', '<button class="btn" data-act="import">Choose file</button>')}
     ${row('Listening data', `${plural(events?.count ?? 0, 'event')} (plays, skips, likes, searches) recorded for this profile, used only for home recommendations on this device.`, `<button class="btn" data-act="export-events" ${events?.count ? '' : 'disabled'}>Download listening data</button>`)}
     ${row('Listening history', `${plural(store.recents.length, 'song')} remembered on this device. Clearing also removes the listening data above.`, `<button class="btn" data-act="clear-history" ${store.recents.length || events?.count ? '' : 'disabled'}>Clear history</button>`)}
@@ -87,10 +90,10 @@ const sections = {
     ${entries.length ? `<pre class="diag-log">${esc(entries.map((e) => `${new Date(e.at).toLocaleTimeString()} ${e.ok ? 'OK' : 'FAIL'} ${e.stage}${e.detail ? ` — ${e.detail}` : ''}`).join('\n'))}</pre>` : ''}`;
   }],
   about: ['About', () => `
-    ${row(`Beatnova ${VERSION}`, 'Free and open source, under the MIT license. No ads and no tracking.', '__TAURI_INTERNALS__' in window
+    ${row(`${NAME} ${VERSION}`, 'Free and open source, under the MIT license. No ads and no tracking.', '__TAURI_INTERNALS__' in window
       ? `<span class="note">${REPO.replace('https://', '')}</span>`
       : `<a class="btn" href="${REPO}" target="_blank" rel="noopener">View source</a>`)}
-    ${row('Where the music comes from', 'Every full song, album, chart and genre comes from YouTube Music; lyrics from LRCLIB. Beatnova is not affiliated with any of them.', '')}`],
+    ${row('Where the music comes from', 'YouTube Music, and full songs from independent artists on Audius. Live radio comes from Radio Browser and lyrics from LRCLIB. ${NAME} is not affiliated with any of them.', '')}`],
 };
 export const SETTINGS_SECTIONS = Object.keys(sections);
 

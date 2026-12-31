@@ -5,7 +5,8 @@
 //
 // Pure/testable; storage is injected.
 
-import { LIBRARY_KEY } from './store.js';
+import { LIBRARY_KEY, Store } from './store.js';
+import { sessionKey } from './session.js';
 import { eventsKey } from './events.js';
 import { loadSession, clearSession } from './auth.js';
 
@@ -114,6 +115,29 @@ export class Profiles {
     return this.active;
   }
 
+  /** Same name, ignoring case and spaces: probably the same person coming back. */
+  named(name) {
+    const clean = String(name ?? '').trim().toLowerCase();
+    return this.list.find((p) => p.name.toLowerCase() === clean) ?? null;
+  }
+
+  /** How much music a profile holds, for the sign-in page. */
+  count(id) {
+    const store = new Store(this.storage, libraryKey(id));
+    return { songs: store.liked.size, playlists: store.playlists.length, empty: store.isEmpty };
+  }
+
+  /** Copy one profile's library into another. Nothing is removed from either. */
+  copyLibrary(fromId, toId) {
+    const to = new Store(this.storage, libraryKey(toId));
+    const added = to.importBackup(new Store(this.storage, libraryKey(fromId)).exportBackup());
+    try {
+      const events = this.storage.getItem(eventsKey(fromId));
+      if (events && !this.storage.getItem(eventsKey(toId))) this.storage.setItem(eventsKey(toId), events);
+    } catch { /* the listening data is a nice extra */ }
+    return added;
+  }
+
   signOut() {
     this.activeId = null;
     this.save();
@@ -127,6 +151,7 @@ export class Profiles {
     try {
       this.storage.removeItem(libraryKey(id));
       this.storage.removeItem(eventsKey(id));
+      this.storage.removeItem(sessionKey(id));
       // Otherwise the next first profile would inherit the old copy.
       if (!this.list.length) this.storage.removeItem(LIBRARY_KEY);
     } catch { /* already gone */ }

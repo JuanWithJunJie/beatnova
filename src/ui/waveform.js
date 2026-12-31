@@ -1,6 +1,6 @@
-// The seek bar is drawn as wave bars, like the Beatnova logo. The shape is
-// generated from the song id: every song keeps its own pattern, but it is
-// decoration, not a measurement of the audio.
+// The seek bar is a strip of printed dots. The pattern is generated from
+// the song id: every song keeps its own, but it is decoration, not a
+// measurement of the audio.
 
 function hash(text) {
   let h = 2166136261;
@@ -8,7 +8,7 @@ function hash(text) {
   return h >>> 0;
 }
 
-/** Bar heights in [0.18, 1], stable for a given id. Pure. */
+/** Column heights in [0.18, 1], stable for a given id. Pure. */
 export function wavePattern(id, count = 96) {
   let seed = hash(String(id ?? '')) || 1;
   const random = () => {
@@ -19,20 +19,20 @@ export function wavePattern(id, count = 96) {
   };
   const p1 = random() * 6; const p2 = random() * 6;
   return Array.from({ length: count }, (_, i) => {
-    const x = i / count;
-    const swell = 0.55 + 0.25 * Math.sin(x * 9 + p1) + 0.15 * Math.sin(x * 23 + p2);
-    const edge = Math.min(1, 0.35 + Math.min(x, 1 - x) * 8);
-    return Math.max(0.18, Math.min(1, (swell * 0.7 + random() * 0.45) * edge));
+    const swell = 0.5 + 0.26 * Math.sin(i * 0.11 + p1) + 0.18 * Math.sin(i * 0.31 + p2);
+    return Math.max(0.18, Math.min(1, swell * 0.75 + random() * 0.4));
   });
 }
 
-/** The pattern as a CSS mask, so one element shows progress and track. */
-export function waveMask(id, count = 96) {
-  const bars = wavePattern(id, count)
-    .map((v, i) => {
-      const h = v * 30;
-      return `<rect x='${i * 5 + 1}' y='${(16 - h / 2).toFixed(1)}' width='3' height='${h.toFixed(1)}' rx='1.5'/>`;
-    }).join('');
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${count * 5} 32' preserveAspectRatio='none'>${bars}</svg>`;
+const CELL = 7;
+const ROWS = 5;
+/** The pattern as a CSS mask of dots. Dots never stretch: the strip repeats instead. */
+export function waveMask(id, count = 180) {
+  const dots = wavePattern(id, count).map((v, x) => Array.from({ length: ROWS }, (_, y) => {
+    const far = Math.abs(y - (ROWS - 1) / 2) / ((ROWS - 1) / 2);
+    const r = Math.max(0, Math.min(1, (v - far * 0.72) * 1.5)) * CELL * 0.47;
+    return r > 0.55 ? `<circle cx='${(x + 0.5) * CELL}' cy='${(y + 0.5) * CELL}' r='${r.toFixed(2)}'/>` : '';
+  }).join('')).join('');
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${count * CELL}' height='${ROWS * CELL}'>${dots}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
 }

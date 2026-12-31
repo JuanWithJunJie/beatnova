@@ -2,6 +2,7 @@
 // (full-version lookup, retries, fades, sleep timer, media keys).
 // No DOM rendering here; the UI listens through `hooks`.
 
+import { NAME } from '../brand.js';
 import { PlaybackGuard, isAutoplayBlock } from './playback-guard.js';
 import { diagnostics } from '../diagnostics.js';
 
@@ -45,6 +46,8 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   let sleep = null; // null | 'track' | { until }
   let source = null; // { key, label } of what started the queue
   let extending = false;
+  let resumeAt = 0; // seconds into the next song that loads
+  let lastGood = 0; // where this song last played, for picking up after a dropped stream
 
   const isPlaying = () => !audio.paused && !audio.ended;
 
@@ -71,6 +74,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     const track = queue.current;
     if (!track) return;
     const token = gate.next();
+    const startAt = track.live ? 0 : resumeAt;
     audio.pause();
     loadedId = null;
     loading = true;
@@ -89,8 +93,15 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     if (!gate.isCurrent(token)) return; // another song was picked meanwhile
     diagnostics.record('stream:resolve', true, `ok ${track.title ?? track.id}`);
     gain = getSettings().fade ? 0 : 1;
+    audio.use?.(track.provider === 'audius');
     applyVolume();
     audio.src = resolved.url;
+    lastGood = startAt;
+    if (startAt > 0) {
+      const go = () => { audio.currentTime = startAt; hooks.time(); };
+      if (audio.whenReady) audio.whenReady(go); else go();
+    }
+    resumeAt = 0;
     audio.defaultPlaybackRate = getSettings().speed;
     audio.playbackRate = getSettings().speed;
     loadedId = track.id;
@@ -143,6 +154,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   function play(tracks, startAt = 0, from = null) {
     if (!tracks?.length) return;
     if (queue.current && tracks[startAt]?.id !== queue.current.id) noteSkip();
+    resumeAt = 0;
     guard.reset();
     source = from;
     queue.set(tracks, startAt);
@@ -166,7 +178,8 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       hooks.state();
       return;
     }
-    if (loadedId === queue.current.id && !audio.error) audio.play().catch(() => {});
+    // Paused radio has moved on, so join it again instead of an old moment.
+    if (loadedId === queue.current.id && !audio.error && !queue.current.live) audio.play().catch(() => {});
     else { guard.reset(); load(); }
   }
 
@@ -178,6 +191,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       return;
     }
     const last = queue.current;
+    resumeAt = 0;
     if (!auto) noteSkip();
     if (queue.next({ auto })) { hooks.queue(); load(); return; }
     if (getSettings().autoplay && last && !extending) {
@@ -201,6 +215,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   function prev() {
     if (audio.currentTime > 3 || queue.index <= 0) { seek(0); return; }
     noteSkip();
+    resumeAt = 0;
     queue.prev();
     hooks.queue();
     load();
@@ -209,6 +224,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   function jump(pos) {
     if (pos < 0 || pos >= queue.length) return;
     if (pos !== queue.index) noteSkip();
+    resumeAt = 0;
     guard.reset();
     queue.index = pos;
     hooks.queue();
@@ -230,6 +246,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     loading = false;
     loadedId = null;
     source = null;
+    resumeAt = 0;
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -246,6 +263,12 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   }
 
   function seek(seconds) {
+    if (!loadedId && !loading && queue.current && !queue.current.live) {
+      // Not started yet: move the place Play will pick up from.
+      resumeAt = Math.min(duration() || 0, Math.max(0, seconds));
+      hooks.time();
+      return;
+    }
     if (!loadedId || !Number.isFinite(audio.duration)) return;
     audio.currentTime = Math.min(audio.duration, Math.max(0, seconds));
     hooks.time();
@@ -279,7 +302,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
       wanted = Math.min(1, audio.currentTime / span + 0.05, (audio.duration - audio.currentTime) / span);
     }
     if (Math.abs(wanted - gain) > 0.005) { gain = Math.max(0, wanted); applyVolume(); }
-  }, 80);
+  }, 80).unref?.();
 
   function updateMediaSession() {
     if (!('mediaSession' in navigator) || !queue.current) return;
@@ -287,7 +310,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist,
-      album: track.album || 'Beatnova',
+      album: track.album || NAME,
       artwork: track.artwork ? [{ src: track.artwork }] : [],
     });
   }
@@ -305,7 +328,14 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   audio.addEventListener('play', hooks.state);
   audio.addEventListener('playing', () => { if (loading) setLoading(false); });
   audio.addEventListener('pause', hooks.state);
-  audio.addEventListener('timeupdate', hooks.time);
+  audio.addEventListener('timeupdate', () => {
+    if (loadedId && audio.currentTime > 0) {
+      // Ten good seconds earn the song another retry later on.
+      if (retriedId === loadedId && audio.currentTime > lastGood + 10) retriedId = null;
+      if (retriedId !== loadedId) lastGood = audio.currentTime;
+    }
+    hooks.time();
+  });
   audio.addEventListener('durationchange', hooks.time);
   audio.addEventListener('ended', () => {
     if (queue.current) {
@@ -318,10 +348,11 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   audio.addEventListener('error', () => {
     const track = queue.current;
     if (!track || !audio.getAttribute('src')) return;
-    const usesFull = true; // every track is a full YouTube Music stream
-    // Stream URLs expire: refetch once before giving up on the song.
-    if (usesFull && retriedId !== track.id) {
+    // Stream URLs expire: refetch once before giving up, and pick the song
+    // up where it dropped instead of starting over.
+    if (retriedId !== track.id) {
       retriedId = track.id;
+      resumeAt = lastGood > 2 ? lastGood : 0;
       load({ forceRefresh: true });
       return;
     }
@@ -334,11 +365,15 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     get loading() { return loading; },
     get sleep() { return sleep; },
     get source() { return source; },
-    position: () => (loadedId ? audio.currentTime : 0),
+    position: () => (loadedId ? audio.currentTime : resumeAt),
     /** Line up songs without starting, so Play resumes where you left off. */
-    prime(tracks, from) {
+    prime(tracks, from, { index = 0, position = 0, shuffle = false, repeat = 'off' } = {}) {
       if (!tracks.length) return;
-      queue.set(tracks, 0);
+      queue.shuffle = false; // so set() keeps the saved order
+      queue.set(tracks, index);
+      queue.shuffle = shuffle; // the saved order is already the shuffled one
+      queue.repeat = repeat;
+      resumeAt = tracks[index]?.live ? 0 : position;
       source = from;
       hooks.track();
       hooks.queue();

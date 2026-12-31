@@ -15,7 +15,8 @@ export const link = {
 
 export function art(url, { size = 300, cls = '', fallback = 'music', eager = false } = {}) {
   const src = artUrl(url, size);
-  return `<span class="art ${cls}">${icon(fallback, 28)}${src ? `<img src="${esc(src)}" alt="" ${eager ? '' : 'loading="lazy"'} draggable="false" />` : ''}</span>`;
+  // Covers big enough to read as print get the dot screen (.tone in style.css).
+  return `<span class="art ${size >= 250 && src ? 'tone' : ''} ${cls}">${icon(fallback, 28)}${src ? `<img src="${esc(src)}" alt="" ${eager ? '' : 'loading="lazy"'} draggable="false" />` : ''}</span>`;
 }
 
 /** Playlist cover: a 2x2 mosaic once there are four different covers. */
@@ -23,7 +24,7 @@ export function playlistArt(playlist, options = {}) {
   const covers = [...new Set(playlist.tracks.map((t) => t.artwork).filter(Boolean))];
   if (covers.length < 4) return art(covers[0], options);
   const size = Math.ceil((options.size ?? 300) / 2);
-  return `<span class="art mosaic ${options.cls ?? ''}">${covers.slice(0, 4)
+  return `<span class="art mosaic ${size >= 125 ? 'tone' : ''} ${options.cls ?? ''}">${covers.slice(0, 4)
     .map((c) => `<img src="${esc(artUrl(c, size))}" alt="" loading="lazy" draggable="false" />`).join('')}</span>`;
 }
 
@@ -41,16 +42,16 @@ export function likeButton(ctx, track, size = 20) {
     <span class="i-off">${icon('heart', size)}</span><span class="i-on">${icon('heartFill', size)}</span></button>`;
 }
 
-export function trackRow(ctx, track, index, listId, { number = index + 1, cover = true, album = true } = {}) {
-  const time = fmtTime(track.durationMs);
+export function trackRow(ctx, track, index, listId, { number = index + 1, cover = true, album = true, movable = false } = {}) {
+  const time = track.live ? 'Live' : fmtTime(track.durationMs);
   return `
-    <div class="row ${cover ? '' : 'no-cover'} ${album ? '' : 'no-album'}" role="listitem" data-track="${esc(track.id)}" data-list="${listId}" data-index="${index}">
+    <div class="row ${cover ? '' : 'no-cover'} ${album ? '' : 'no-album'}" role="listitem" ${movable ? 'draggable="true" data-movable' : ''} data-track="${esc(track.id)}" data-list="${listId}" data-index="${index}">
       <button class="row-play" data-act="play-list" aria-label="Play ${esc(track.title)}">
         <span class="row-num">${number}</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>${playPause(18)}
       </button>
-      ${cover ? art(track.artwork, { size: 96, cls: 'row-art' }) : ''}
+      ${cover ? art(track.artwork, { size: 96, cls: 'row-art', fallback: track.live ? 'radio' : 'music' }) : ''}
       <div class="row-main"><div class="row-title">${esc(track.title)}</div>
-        <div class="row-sub">${artistLink(track)}</div></div>
+        <div class="row-sub">${track.live ? esc([track.artist, track.note].filter(Boolean).join(', ')) : artistLink(track)}</div></div>
       ${album ? `<div class="row-album">${track.albumId && track.album ? `<a href="${link.album(track.albumId)}">${esc(track.album)}</a>` : esc(track.album)}</div>` : ''}
       ${likeButton(ctx, track, 18)}
       <span class="row-time">${time}</span>
