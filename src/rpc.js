@@ -4,7 +4,12 @@
 // the timestamps we send. The Rust side (src-tauri/src/rpc.rs) talks
 // to the Discord desktop app over its local IPC pipe; if Discord is
 // closed everything here is a silent no-op and playback never waits
-// on it.
+// on it. Fire-and-forget end to end (v0.6.5): the invoke is never
+// awaited in the play path, and the Rust commands only enqueue into
+// a coalescing queue — pipe IO happens on a background thread with
+// timeouts, so a hung Discord can never freeze the window.
+
+import { diagnostics } from './diagnostics.js';
 
 export const RPC_BUTTON = Object.freeze({
   label: 'Get Beatnova',
@@ -69,33 +74,44 @@ export function createRpcUpdater({ send, intervalMs = 2000, now = () => Date.now
     try { send(activity); } catch { /* presence must never break playback */ }
   }
 
+  // Returns what happened ('sent' | 'queued' | 'coalesced' |
+  // 'deduped') so tests/diagnostics can see drops. Only the newest
+  // pending update survives the throttle window — older ones are
+  // coalesced away, never queued up behind a slow Discord.
   function update(activity, { force = false } = {}) {
     // Same song/state and timestamps already ticking on Discord's
     // side: nothing new to say unless forced (a seek moved them).
-    if (!force && keyOf(activity) === lastKey && !pending) return;
+    if (!force && keyOf(activity) === lastKey && !pending) return 'deduped';
     const wait = intervalMs - (now() - lastSentAt);
     if (force || wait <= 0) {
       if (timer) { clearTimer(timer); timer = null; }
       flush(activity);
-      return;
+      return 'sent';
     }
+    const coalesced = pending !== null;
     pending = activity;
     if (!timer) {
       timer = setTimer(() => { timer = null; if (pending) flush(pending); }, wait);
     }
+    return coalesced ? 'coalesced' : 'queued';
   }
 
   return { update, clear: () => update(null, { force: true }) };
 }
 
-/** Desktop sender: invoke the Rust commands, swallow every failure. */
-export async function invokeRpc(activity) {
-  if (!('__TAURI_INTERNALS__' in window)) return;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    if (activity) await invoke('rpc_set', { activity });
-    else await invoke('rpc_clear');
-  } catch {
-    // Discord closed / not installed / pipe busy: presence is optional.
-  }
+/**
+ * Desktop sender: fire-and-forget. Deliberately NOT async and never
+ * awaited anywhere — the play path must not wait on Discord, the
+ * invoke, or even the dynamic import. Every failure is swallowed
+ * (and noted in diagnostics); presence is optional decoration.
+ */
+export function invokeRpc(activity) {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  diagnostics.record('rpc:enqueue', true, activity ? `set ${activity.details ?? ''}` : 'clear');
+  import('@tauri-apps/api/core')
+    .then(({ invoke }) => (activity ? invoke('rpc_set', { activity }) : invoke('rpc_clear')))
+    .catch((err) => {
+      // Discord closed / not installed / pipe busy: presence is optional.
+      diagnostics.record('rpc:invoke', false, String(err?.message ?? err));
+    });
 }

@@ -82,6 +82,32 @@ test('updater throttles, dedupes, trailing-sends, force bypasses', () => {
   assert.equal(sent[2], null);
 });
 
+test('updater coalesces pending updates to the latest only (v0.6.5)', () => {
+  let clock = 0;
+  const sent = [];
+  const timers = [];
+  const rpc = createRpcUpdater({
+    send: (a) => sent.push(a),
+    intervalMs: 2000,
+    now: () => clock,
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+  const one = buildActivity({ track, playing: true, position: 0, duration: 147, now: 0 });
+  assert.equal(rpc.update(one), 'sent');
+  assert.equal(rpc.update(one), 'deduped');
+  clock = 100;
+  const paused = buildActivity({ track, playing: false });
+  assert.equal(rpc.update(paused), 'queued');
+  clock = 200;
+  const other = buildActivity({ track: { ...track, title: 'Other Song' }, playing: true, duration: 10 });
+  assert.equal(rpc.update(other), 'coalesced'); // paused dropped, never sent
+  clock = 2000;
+  timers[0].fn();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1], other); // only the newest pending update lands
+});
+
 test('discordRpc setting defaults on, off persists, junk defaults on', () => {
   assert.equal(normalizeSettings({}).discordRpc, true);
   assert.equal(normalizeSettings({ discordRpc: false }).discordRpc, false);

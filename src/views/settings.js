@@ -8,7 +8,7 @@ import { PROFILE_SHADES } from '../profiles.js';
 import { diagnostics } from '../diagnostics.js';
 import { avatar } from './auth.js';
 
-export const VERSION = '0.6.4';
+export const VERSION = '0.6.5';
 const REPO = 'https://github.com/whoszyx/beatnova';
 
 export const SHORTCUTS = [
