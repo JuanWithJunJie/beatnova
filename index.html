@@ -1,14 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Beatnova — Feel the beat. Own the music.</title>
-    <meta name="description" content="Beatnova is a free, open-source music player. No ads, no account needed." />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Loptune</title>
+    <meta name="description" content="Loptune is a free, open-source music player. No ads, no tracking, no password." />
+    <!-- Cover hosts throttle requests that carry a referrer. -->
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0b0b0b" />
+    <!-- Browsers keep a tab icon by its address: when the drawing changes, give the file a new name. -->
+    <link rel="icon" type="image/svg+xml" href="/lop-icon.svg" />
+    <script>
+      // Apply the saved Black/White theme before first paint, so the
+      // wrong theme never flashes. Keep in step with src/customize.js.
+      try {
+        var saved = JSON.parse(localStorage.getItem('loptune.settings.v1') || localStorage.getItem('beatnova.settings.v1') || 'null');
+        var theme = saved && saved.theme;
+        var light = theme === 'light' || (theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#e9e9e9' : '#0b0b0b');
+      } catch (e) { /* defaults stay: Black */ }
+    </script>
   </head>
   <body>
     <div id="app"></div>

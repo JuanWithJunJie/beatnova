@@ -1,9 +1,13 @@
 [package]
-name = "beatnova"
-version = "0.2.0"
-description = "Beatnova — a free, open-source music player"
+name = "loptune"
+version = "0.8.1"
+description = "Loptune — a free, open-source music player"
 authors = ["zyx"]
 edition = "2021"
+
+[lib]
+name = "loptune_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -13,6 +17,12 @@ tauri = { version = "2", features = [] }
 # HTTP plugin: lets the YouTube Music provider call Innertube from Rust,
 # bypassing WebView CORS. Scoped to YouTube hosts in capabilities/default.json.
 tauri-plugin-http = "2"
+# Opener plugin: Google/Discord sign-in opens in the system browser;
+# the redirect link is pasted back into Loptune (docs/auth.md).
+tauri-plugin-opener = "2"
+# Direct reqwest for the ytm_fetch command (verbatim Innertube headers;
+# see src/main.rs). Same major version tauri-plugin-http already pulls in.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "charset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

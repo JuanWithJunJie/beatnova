@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Beatnova logo">
-  <defs>
-    <linearGradient id="nova" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#7C3AED"/>
-      <stop offset="38%" stop-color="#FF2E88"/>
-      <stop offset="72%" stop-color="#FF6A00"/>
-      <stop offset="100%" stop-color="#FFB020"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="#0B0714"/>
-  <rect x="106" y="192" width="42" height="128" rx="21" fill="url(#nova)"/>
-  <rect x="172" y="144" width="42" height="224" rx="21" fill="url(#nova)"/>
-  <rect x="238" y="88" width="42" height="336" rx="21" fill="url(#nova)"/>
-  <rect x="304" y="144" width="42" height="224" rx="21" fill="url(#nova)"/>
-  <rect x="370" y="192" width="42" height="128" rx="21" fill="url(#nova)"/>
-  <path d="M 414.0 58.0 Q 418.7 84.5 428.8 89.2 Q 433.5 99.3 460.0 104.0 Q 433.5 108.7 428.8 118.8 Q 418.7 123.5 414.0 150.0 Q 409.3 123.5 399.2 118.8 Q 394.5 108.7 368.0 104.0 Q 394.5 99.3 399.2 89.2 Q 409.3 84.5 414.0 58.0 Z" fill="#FFB020"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Loptune" shape-rendering="crispEdges"><path fill="#0b0b0b" d="M0 0h512v512H0z"/><path fill="#ffffff" d="M136 100h48v24h-48zM328 100h48v24h-48zM112 124h24v24h-24zM184 124h24v24h-24zM304 124h24v24h-24zM376 124h24v24h-24zM112 148h24v24h-24zM184 148h24v24h-24zM304 148h24v24h-24zM376 148h24v24h-24zM112 172h24v24h-24zM184 172h24v24h-24zM304 172h24v24h-24zM376 172h24v24h-24zM112 196h96v24h-96zM304 196h96v24h-96zM136 244h240v24h-240zM112 268h48v24h-48zM184 268h144v24h-144zM352 268h48v24h-48zM112 292h48v24h-48zM184 292h144v24h-144zM352 292h48v24h-48zM112 316h120v24h-120zM280 316h120v24h-120zM112 340h288v24h-288zM112 364h288v24h-288zM136 388h240v24h-240z"/><path fill="#a8a8a8" d="M136 124h48v24h-48zM328 124h48v24h-48zM136 148h48v24h-48zM328 148h48v24h-48zM136 172h48v24h-48zM328 172h48v24h-48zM112 220h288v24h-288zM88 244h48v24h-48zM376 244h48v24h-48zM64 268h48v24h-48zM400 268h48v24h-48zM64 292h48v24h-48zM400 292h48v24h-48zM64 316h48v24h-48zM400 316h48v24h-48zM88 340h24v24h-24zM400 340h24v24h-24z"/></svg>

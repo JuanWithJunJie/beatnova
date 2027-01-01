@@ -1,0 +1,71 @@
+name: Android (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Test
+        run: npm test
+      - name: Generate Android project and icons
+        run: |
+          npm run tauri android init
+          node scripts/android-patch.mjs
+          node scripts/logo.mjs
+          npx tauri icon assets/logo.svg
+          if [ -d src-tauri/icons/android ]; then cp -r src-tauri/icons/android/mipmap-* src-tauri/gen/android/app/src/main/res/; fi
+      - name: Build APK
+        run: npm run tauri android build -- --apk --debug --target aarch64
+      - name: Name the APK
+        run: |
+          mkdir -p dist-apk
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -1)
+          VERSION=$(node -p "require('./package.json').version")
+          cp "$APK" "dist-apk/Loptune_${VERSION}.apk"
+          ls -lh dist-apk
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: loptune-android-apk
+          if-no-files-found: error
+          path: dist-apk/*.apk
+      - name: Attach APK to the Release on a tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-apk/*.apk

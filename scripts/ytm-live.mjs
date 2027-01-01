@@ -21,6 +21,8 @@ try {
   console.log('Resolving stream URL for first track…');
   const url = await youtubeMusicProvider.getStreamUrl(tracks[0]);
   console.log(`✅ Stream URL host: ${new URL(url).host}`);
+  const won = youtubeMusicProvider.lastResolution;
+  if (won) console.log(`✅ Winning client: ${won.client}${won.itag ? ` itag ${won.itag}` : ''}${won.muxed ? ' (muxed)' : ''}`);
 
   const res = await fetch(url, { headers: { Range: 'bytes=0-8191' } });
   const buf = await res.arrayBuffer();

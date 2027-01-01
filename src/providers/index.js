@@ -1,36 +1,23 @@
-// Provider registry. Adding a provider = implementing the interface in
-// docs/providers.md and registering it here. Core UI never talks to a
-// specific service directly.
+// Full tracks only. Each provider implements the interface in docs/providers.md.
 
 import { youtubeMusicProvider } from './youtube-music.js';
-import { itunesProvider } from './itunes.js';
-import { LocalProvider } from './local.js';
+import { audiusProvider } from './audius.js';
 import { archiveProvider } from './archive.js';
 
-export const localProvider = new LocalProvider();
-
-export const providers = [youtubeMusicProvider, itunesProvider, localProvider, archiveProvider];
+export const providers = [youtubeMusicProvider, audiusProvider, archiveProvider];
 
 export function getProvider(id) {
   return providers.find((p) => p.id === id) ?? null;
 }
 
-const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
+/** Dedupe full tracks by id, order preserved. Pure + exported for tests. */
 export function mergeTracks(tracks) {
-  const rank = (t) => (t.provider === 'local' ? 0 : t.isPreview ? 2 : 1);
-  const fullKeys = new Set(
-    tracks.filter((t) => !t.isPreview).map((t) => `${norm(t.title)}|${norm(t.artist)}`),
-  );
   const seen = new Set();
-  return tracks
-    .filter((t) => {
-      if (seen.has(t.id)) return false;
-      seen.add(t.id);
-      if (t.isPreview && fullKeys.has(`${norm(t.title)}|${norm(t.artist)}`)) return false;
-      return true;
-    })
-    .sort((a, b) => rank(a) - rank(b));
+  return tracks.filter((t) => {
+    if (t.isPreview || seen.has(t.id)) return false;
+    seen.add(t.id);
+    return true;
+  });
 }
 
 /** Search every provider; one failing provider never sinks the others. */
