@@ -44,7 +44,7 @@ export function closeMenu({ refocus = false } = {}) {
 }
 
 /**
- * items: 'line' | { label, icon, run, danger, checked, heading, items }
+ * items: 'line' | { label, icon, run, danger, checked, heading, items, disabled }
  * An entry with `items` opens that list in place. `at` is the button the
  * menu belongs to, or {x, y} for a right-click.
  */
@@ -65,11 +65,11 @@ export function openMenu(at, items) {
       if (item === 'line') return '<hr />';
       if (item.heading) return `<div class="menu-heading">${esc(item.heading)}</div>`;
       const role = item.checked === undefined ? 'role="menuitem"' : `role="menuitemradio" aria-checked="${item.checked}"`;
-      return `<button ${role} data-item="${i}" class="${item.danger ? 'danger' : ''}">${icon(item.icon ?? 'check', 18)}<span>${esc(item.label)}</span>${item.items ? icon('chevronRight', 16) : ''}</button>`;
+      return `<button ${role} data-item="${i}" class="${item.danger ? 'danger' : ''}" ${item.disabled ? 'disabled' : ''}>${icon(item.icon ?? 'check', 18)}<span>${esc(item.label)}</span>${item.items ? icon('chevronRight', 16) : ''}</button>`;
     }).join('');
     menuEl.onclick = (e) => {
       const item = entries[e.target.closest('[data-item]')?.dataset.item];
-      if (!item) return;
+      if (!item || item.disabled) return;
       e.stopPropagation();
       if (item.back) show(item.back);
       else if (item.items) show(item.items, { label: item.label, list });

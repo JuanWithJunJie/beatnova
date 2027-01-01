@@ -1,9 +1,13 @@
 [package]
 name = "loptune"
-version = "0.8.0"
+version = "0.8.1"
 description = "Loptune — a free, open-source music player"
 authors = ["zyx"]
 edition = "2021"
+
+[lib]
+name = "loptune_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

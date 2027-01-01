@@ -4,7 +4,7 @@
 import { esc, plural, fmtTotal } from '../ui/html.js';
 import { icon } from '../ui/icons.js';
 import {
-  art, playlistArt, likedArt, link, header, trackList, empty, entityPlay, shelf, albumCard, skeleton,
+  art, playlistArt, likedArt, link, header, trackList, empty, entityPlay, shelf, albumCard, skeleton, downloadEntityButton,
 } from '../ui/components.js';
 
 const SORTS = { added: 'Order added', title: 'Title', artist: 'Artist', album: 'Album' };
@@ -49,7 +49,8 @@ export function liked(ctx) {
     <div class="page">
       ${header({ cover: likedArt('big'), type: 'Your library', title: 'Liked songs', sub: total(tracks) })}
       ${tracks.length ? `
-        <div class="actions">${entityPlay('liked', 'songs', 'Liked songs', 'play-big', 26)}${shuffle('liked', 'songs', 'Liked songs')}</div>
+        <div class="actions">${entityPlay('liked', 'songs', 'Liked songs', 'play-big', 26)}${shuffle('liked', 'songs', 'Liked songs')}
+          ${downloadEntityButton(ctx, { kind: 'liked', id: 'songs', name: 'Liked songs', tracks })}</div>
         ${table(ctx, tracks, { key: 'liked:songs', label: 'Liked songs' })}`
         : empty('No liked songs yet', 'Press the heart on any song and it lands here.', findMusic)}
     </div>`;
@@ -63,7 +64,8 @@ export function playlist(ctx, { id }) {
       ${header({ cover: playlistArt(p, { size: 500, eager: true }), type: 'Playlist', title: p.name, about: p.description, sub: total(p.tracks) })}
       <div class="actions">
         ${p.tracks.length ? `${entityPlay('playlist', id, p.name, 'play-big', 26)}${shuffle('playlist', id, p.name)}` : ''}
-        ${p.tracks.length ? `<button class="icon-btn" data-act="queue-playlist" data-id="${esc(id)}" aria-label="Add all to queue" title="Add all to queue">${icon('queue')}</button>` : ''}
+        ${p.tracks.length ? `<button class="icon-btn" data-act="queue-playlist" data-id="${esc(id)}" aria-label="Add all to queue" title="Add all to queue">${icon('queue')}</button>
+        ${downloadEntityButton(ctx, { kind: 'playlist', id, name: p.name, tracks: p.tracks })}` : ''}
         <button class="icon-btn" data-act="edit-playlist" data-id="${esc(id)}" aria-label="Edit playlist">${icon('edit')}</button>
         <button class="btn btn-danger" data-act="delete-playlist" data-id="${esc(id)}">${icon('trash', 18)}Delete playlist</button>
       </div>
@@ -94,6 +96,7 @@ export function album(ctx, { id }) {
     <div class="actions">
       ${a.tracks.length ? `${entityPlay('album', id, a.title, 'play-big', 26)}${shuffle('album', id, a.title)}` : ''}
       <button class="btn" data-act="save-album" data-id="${esc(id)}" aria-pressed="${ctx.store.isAlbumSaved(id)}">${ctx.store.isAlbumSaved(id) ? `${icon('check', 18)}Saved` : `${icon('plus', 18)}Save album`}</button>
+      ${a.tracks.length ? downloadEntityButton(ctx, { kind: 'album', id, name: a.title, tracks: a.tracks }) : ''}
     </div>
     ${a.tracks.length ? trackList(ctx, a.tracks, { key: `album:${id}`, label: a.title }, { cover: false, album: false })
       : empty('No songs listed', 'The catalog has this album but none of its songs.')}`, skeleton.page)}</div>`;
@@ -114,7 +117,7 @@ export function artist(ctx, { id }) {
   }, skeleton.page)}</div>`;
 }
 
-const LIB_FILTERS = [['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists']];
+const LIB_FILTERS = [['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['downloads', 'Downloads']];
 
 export function libraryList(ctx) {
   const { store, state, route } = ctx;
@@ -124,6 +127,12 @@ export function libraryList(ctx) {
     <a class="lib-item" href="${href}" ${href === here ? 'aria-current="page"' : ''} data-source="${esc(source)}" title="${esc(name)}">
       ${cover}<span><b>${esc(name)}</b><small>${esc(sub)}</small></span></a>`;
   const lists = [];
+  if (!f || f === 'downloads') {
+    const count = ctx.downloads?.count ?? 0;
+    const busy = ctx.downloads?.jobs.length ?? 0;
+    lists.push(item('#/downloads', `<span class="art swatch">${icon('download', 24)}</span>`, 'Downloads',
+      busy ? `${plural(count, 'song')} · ${plural(busy, 'downloading', 'downloading')}` : `${plural(count, 'song')} · plays offline`, 'downloads:all'));
+  }
   if (!f || f === 'playlists') {
     lists.push(item('#/liked', likedArt(), 'Liked songs', plural(store.liked.size, 'song'), 'liked:songs'));
     [...store.playlists].reverse().forEach((p) => lists.push(item(link.playlist(p.id), playlistArt(p, { size: 96 }), p.name, `Playlist · ${plural(p.tracks.length, 'song')}`, `playlist:${p.id}`)));

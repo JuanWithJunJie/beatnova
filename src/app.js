@@ -29,13 +29,16 @@ import { radio } from './views/radio.js';
 import { sound } from './views/sound.js';
 import { search, charts, genre } from './views/explore.js';
 import { liked, playlist, history as historyPage, album, artist, library, libraryList, tableRows } from './views/collection.js';
+import { downloads as downloadsPage } from './views/downloads.js';
+import { createDownloads, indexedDbBackend, createAudioFetcher } from './downloads.js';
+import { downloadButton, downloadEntityButton } from './ui/components.js';
 import { settings as settingsPage } from './views/settings.js';
 import { auth } from './views/auth.js';
 import { buildActivity, createRpcUpdater, invokeRpc } from './rpc.js';
 
-const VIEWS = { home, search, charts, genre, radio, sound, liked, playlist, history: historyPage, album, artist, library, settings: settingsPage };
-const LIBRARY_VIEWS = new Set(['liked', 'playlist', 'history', 'library']);
-const TITLES = { home: 'Home', search: 'Explore', charts: 'Charts', liked: 'Liked songs', history: 'Recently played', library: 'Your library', radio: 'Radio', sound: 'Your sound', settings: 'Settings' };
+const VIEWS = { home, search, charts, genre, radio, sound, liked, playlist, history: historyPage, album, artist, library, downloads: downloadsPage, settings: settingsPage };
+const LIBRARY_VIEWS = new Set(['liked', 'playlist', 'history', 'library', 'downloads']);
+const TITLES = { home: 'Home', search: 'Explore', charts: 'Charts', liked: 'Liked songs', history: 'Recently played', library: 'Your library', downloads: 'Downloads', radio: 'Radio', sound: 'Your sound', settings: 'Settings' };
 
 export function parseRoute(hash) {
   const [name, ...rest] = String(hash ?? '').replace(/^#\/?/, '').split('/');
@@ -62,9 +65,16 @@ export function startApp(root) {
     authProviders: AUTH_PROVIDERS.filter((p) => isProviderConfigured(AUTH_CONFIG, p)),
     isDesktop: '__TAURI_INTERNALS__' in window,
     route: { name: 'home', id: '' },
-    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '', authDesktop: null, authUrl: '', karaoke: false, singLine: -1 },
+    state: { panel: null, libFilter: null, searchFilter: 'all', table: freshTable(), lyrics: null, authCreate: false, authError: '', authDesktop: null, authUrl: '', karaoke: false, singLine: -1, storageEstimate: null },
     motionOk: () => ctx.settings.motion && !stillQuery.matches,
   };
+  // Offline downloads: app-private storage only (IndexedDB), one
+  // profile at a time, fetched through the playback stream paths.
+  ctx.downloads = createDownloads({
+    backend: indexedDbBackend(),
+    fetchAudio: createAudioFetcher({ catalog: ctx.catalog }),
+    onChange: (change) => ctx.downloadsChanged?.(change),
+  });
   const applyLook = () => {
     applySettings(ctx.settings, document.documentElement, { prefersLight: lightQuery.matches });
     const label = `Switch to ${resolveTheme(ctx.settings.theme, lightQuery.matches) === 'dark' ? 'White' : 'Black'} theme`;
@@ -93,6 +103,7 @@ export function startApp(root) {
     audio, queue: new Queue(), catalog: ctx.catalog, toast,
     getStore: () => ctx.store,
     getSettings: () => ctx.settings,
+    getDownloads: () => ctx.downloads,
     hooks: {
       track: () => { paintTrack(); sync(); loadLyrics(); rpcUpdate(true); keepPlace(); },
       state: () => { sync(); rpcUpdate(); if (!player.isPlaying()) keepPlace(); },
@@ -213,6 +224,14 @@ export function startApp(root) {
     }
     ctx.state.table = freshTable();
     if (ctx.route.name !== 'search') ctx.state.searchFilter = 'all';
+    if (ctx.route.name === 'downloads') {
+      navigator.storage?.estimate?.()
+        .then((estimate) => {
+          ctx.state.storageEstimate = estimate;
+          if (ctx.route.name === 'downloads') ctx.render();
+        })
+        .catch(() => {});
+    }
     closeMenu();
     ctx.closeStage();
     ctx.render();
@@ -269,6 +288,56 @@ export function startApp(root) {
   };
   ctx.paintTable = () => { $('#table', root).innerHTML = tableRows(ctx); sync(); };
   ctx.queueChanged = () => { paintPanel(); sync(); };
+
+  // Download progress ticks update buttons and bars in place, so a
+  // long album download never repaints the page under the listener.
+  // State changes (queued, done, failed, removed) repaint properly.
+  function repaintButton(el, html) {
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    const fresh = holder.firstElementChild;
+    if (!fresh) return;
+    el.className = fresh.className;
+    el.innerHTML = fresh.innerHTML;
+    for (const name of ['aria-label', 'aria-pressed', 'title']) {
+      if (fresh.hasAttribute(name)) el.setAttribute(name, fresh.getAttribute(name));
+      else el.removeAttribute(name);
+    }
+    el.disabled = fresh.disabled;
+  }
+  function syncDownloadButtons() {
+    $$('[data-dl]', root).forEach((el) => {
+      repaintButton(el, downloadButton(ctx, { id: el.dataset.dl, title: el.dataset.title ?? '', live: el.dataset.live === 'true' }));
+    });
+    $$('[data-dl-entity]', root).forEach((el) => {
+      const tracks = (el.dataset.dlIds ?? '').split(',').filter(Boolean).map((id) => ({ id }));
+      if (tracks.length) {
+        repaintButton(el, downloadEntityButton(ctx, {
+          kind: el.dataset.type, id: el.dataset.id, name: el.dataset.name, tracks,
+        }));
+      }
+    });
+    $$('[data-dl-bar]', root).forEach((el) => {
+      const job = ctx.downloads.jobOf(el.dataset.dlBar);
+      const percent = job?.progress === null || job?.progress === undefined
+        ? 0 : Math.floor(job.progress * 100);
+      el.style.width = `${percent}%`;
+      el.closest('[role="progressbar"]')?.setAttribute('aria-valuenow', String(percent));
+    });
+    $$('[data-dl-pct]', root).forEach((el) => {
+      const job = ctx.downloads.jobOf(el.dataset.dlPct);
+      if (job?.progress !== null && job?.progress !== undefined) {
+        el.textContent = `${Math.floor(job.progress * 100)}%`;
+      }
+    });
+  }
+  ctx.downloadsChanged = ({ kind }) => {
+    if (!signedIn()) return;
+    if (kind === 'progress') { syncDownloadButtons(); return; }
+    paintLibrary();
+    if (['downloads', 'liked', 'playlist', 'album', 'library'].includes(ctx.route.name)) ctx.render();
+    else { syncDownloadButtons(); if (ctx.state.panel) paintPanel(); sync(); }
+  };
 
   function paintTrack() {
     if (!signedIn()) return;
@@ -556,6 +625,7 @@ export function startApp(root) {
   ctx.signOut = () => {
     saveAll();
     placeOn = false; // stopping must not erase the place just saved
+    ctx.downloads.setProfile(null);
     player.stop();
     ctx.state.panel = null;
     ctx.closeStage();
@@ -567,6 +637,7 @@ export function startApp(root) {
     placeOn = false;
     ctx.store = new Store(storage, libraryKey(profile.id), { onProblem });
     ctx.events = new EventLog(storage, eventsKey(profile.id));
+    ctx.downloads.setProfile(profile.id);
     if (shelves.length) ctx.store.setShelves(shelves);
     Object.assign(ctx.state, { panel: wideQuery.matches && ctx.settings.panelOpen ? 'queue' : null, libFilter: null, lyrics: null, authError: '' });
     root.innerHTML = `${shell()}<dialog class="stage" id="stage" aria-label="Full screen player"></dialog>`;
@@ -585,7 +656,7 @@ export function startApp(root) {
     else player.prime(ctx.store.recents, { key: 'history:all', label: 'Recently played' });
     placeOn = true;
     // Ask the browser not to clear this site when space runs low.
-    if (!ctx.store.isEmpty && !/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
+    if ((!ctx.store.isEmpty || ctx.downloads.count) && !/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
   };
 
   /** First time in with Discord: music saved under another profile here can come along. */

@@ -36,7 +36,7 @@ export class LoadGate {
   isCurrent(token) { return token === this.#current; }
 }
 
-export function createPlayer({ audio, queue, catalog, getStore, getSettings, toast, hooks }) {
+export function createPlayer({ audio, queue, catalog, getStore, getSettings, toast, hooks, getDownloads = () => null }) {
   const guard = new PlaybackGuard();
   const gate = new LoadGate();
   let loadedId = null; // track the audio element currently holds
@@ -48,6 +48,8 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   let extending = false;
   let resumeAt = 0; // seconds into the next song that loads
   let lastGood = 0; // where this song last played, for picking up after a dropped stream
+  let offlineUrl = null; // blob address of the downloaded song in the deck, if any
+  let bypassOfflineId = null; // a downloaded copy that failed: stream it instead
 
   const isPlaying = () => !audio.paused && !audio.ended;
 
@@ -61,6 +63,13 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   }
 
   async function resolve(track, forceRefresh) {
+    // Downloaded songs play from the app's own storage first, so they
+    // work with no network at all. A copy that failed to play is
+    // bypassed once and streamed instead (see the error handler).
+    if (!track.live && bypassOfflineId !== track.id) {
+      const local = await getDownloads()?.localUrl(track).catch(() => null);
+      if (local?.url) return local;
+    }
     // Full songs only: catalog.streamUrl resolves the YouTube Music
     // stream (bridging tracks saved by older versions by title+artist)
     // or throws. There is no preview to fall back to.
@@ -69,10 +78,16 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     return { url };
   }
 
+  function dropOfflineUrl() {
+    if (offlineUrl) URL.revokeObjectURL?.(offlineUrl);
+    offlineUrl = null;
+  }
+
   /** Load the current queue entry and play it. */
   async function load({ forceRefresh = false } = {}) {
     const track = queue.current;
     if (!track) return;
+    if (track.id !== bypassOfflineId) bypassOfflineId = null;
     const token = gate.next();
     const startAt = track.live ? 0 : resumeAt;
     audio.pause();
@@ -93,8 +108,12 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     if (!gate.isCurrent(token)) return; // another song was picked meanwhile
     diagnostics.record('stream:resolve', true, `ok ${track.title ?? track.id}`);
     gain = getSettings().fade ? 0 : 1;
-    audio.use?.(track.provider === 'audius');
+    // A downloaded copy is same-origin, so it can go through the
+    // processable element like Audius songs do.
+    audio.use?.(track.provider === 'audius' || Boolean(resolved.offline));
     applyVolume();
+    dropOfflineUrl();
+    if (resolved.offline) offlineUrl = resolved.url;
     audio.src = resolved.url;
     lastGood = startAt;
     if (startAt > 0) {
@@ -250,6 +269,7 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
+    dropOfflineUrl();
     queue.clear();
     hooks.track();
     hooks.queue();
@@ -348,6 +368,15 @@ export function createPlayer({ audio, queue, catalog, getStore, getSettings, toa
   audio.addEventListener('error', () => {
     const track = queue.current;
     if (!track || !audio.getAttribute('src')) return;
+    if (offlineUrl && audio.getAttribute('src') === offlineUrl && bypassOfflineId !== track.id) {
+      // The downloaded copy would not play: stream the song instead,
+      // picking up where it dropped, rather than failing offline.
+      bypassOfflineId = track.id;
+      resumeAt = lastGood > 2 ? lastGood : 0;
+      toast('That download would not play, so it is streaming instead.');
+      load();
+      return;
+    }
     // Stream URLs expire: refetch once before giving up, and pick the song
     // up where it dropped instead of starting over.
     if (retriedId !== track.id) {

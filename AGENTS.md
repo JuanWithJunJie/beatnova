@@ -41,6 +41,7 @@ node scripts/logo.mjs  # redraw the icons from src/ui/logo.js
 | Finding music, and the fallback between sources | `src/catalog.js` |
 | Sources | `src/providers/`: youtube-music, audius, radio |
 | Lyrics, word timing, offline copies | `src/lyrics.js` |
+| Offline downloads (queue, storage, binary fetch) | `src/downloads.js`, page in `src/views/downloads.js` |
 | Likes, playlists, backup | `src/store.js` |
 | Profiles | `src/profiles.js` |
 | Queue and second you left off at | `src/session.js` |
@@ -57,6 +58,16 @@ node scripts/logo.mjs  # redraw the icons from src/ui/logo.js
 | `loptune.events.<profile>` | Listening log |
 | `loptune.settings.v1` | Device settings |
 | `loptune.lyrics.v1` | Offline lyrics and timing fixes |
+
+Downloads are not in localStorage: song audio and its metadata live in
+IndexedDB (`loptune-downloads`, stores `meta` and `audio`), keyed by
+profile + track, in the app's own storage only. They are never written
+to the user's files or downloads folder, cannot be exported, and a
+library backup excludes them. Deleting a profile or emptying the
+library deletes its downloads. Desktop song bytes arrive through the
+Rust `ytm_fetch_binary` command in Range chunks; web dev uses the
+`/yt-media` proxy; Audius is fetched directly. Live radio is never
+downloadable.
 
 `src/moved.js` carries everything saved under the old `beatnova.` keys over to
 these, once. If a key is ever renamed again, do the same, or people lose their
@@ -97,9 +108,15 @@ music. Signing out must not delete any of them.
 
 ## Not done yet
 
-- v0.8.0 has not been built or run as a desktop app, only in the browser.
+- v0.8.1 (offline downloads) has not been built or run as a desktop app yet; downloads are verified by tests and in the browser, the Rust binary path only by a Windows-target `cargo xwin check`.
 - The desktop identifier is still `app.beatnova` on purpose: it decides where
   Windows keeps the saved music.
 - The name shown in Discord ("Listening to ...") is set in the Discord developer
   portal, not here.
+- Android: `tauri android init` generates `src-tauri/gen/android/`,
+  then `scripts/android-patch.mjs` applies SDK 35 + media
+  permissions (minSdk 24, applicationId `app.beatnova`); the APK
+  builds in GitHub
+  Actions (`.github/workflows/android.yml`, debug-signed, arm64).
+  See `docs/android.md`. iOS is not set up (needs macOS + signing).
 - No sync between devices; a backup file moves a library. Sync needs a server.
