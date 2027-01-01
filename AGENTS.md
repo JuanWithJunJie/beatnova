@@ -113,4 +113,10 @@ music. Signing out must not delete any of them.
   Windows keeps the saved music.
 - The name shown in Discord ("Listening to ...") is set in the Discord developer
   portal, not here.
+- Android: `tauri android init` generates `src-tauri/gen/android/`,
+  then `scripts/android-patch.mjs` applies SDK 35 + media
+  permissions (minSdk 24, applicationId `app.beatnova`); the APK
+  builds in GitHub
+  Actions (`.github/workflows/android.yml`, debug-signed, arm64).
+  See `docs/android.md`. iOS is not set up (needs macOS + signing).
 - No sync between devices; a backup file moves a library. Sync needs a server.
