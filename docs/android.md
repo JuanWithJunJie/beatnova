@@ -7,7 +7,7 @@ Downloads folder, and deleting them in the app frees the space.
 
 - App name: Loptune. Application ID: `app.beatnova` (kept from the
   desktop app so the identity is one thing everywhere).
-- Minimum Android: 7.0 (API 24). Target/compile SDK 35.
+- Minimum Android: 7.0 (API 24). Target SDK 35, compile SDK 36.
 - Permissions: internet, network state, wake lock, foreground-service
   media playback, notifications. No location, contacts, or files.
   Cleartext HTTP is off in release builds; every provider is HTTPS.
@@ -29,7 +29,7 @@ that needs a release signing key and a Play developer account.
 
 ## Build locally
 
-Needs Node 24, Rust, JDK 17, Android SDK platform 35 + build-tools
+Needs Node 24, Rust, JDK 17, Android SDK platform 36 + build-tools
 35 + NDK 27, and the Rust Android targets
 (`aarch64-linux-android` etc.). Then:
 

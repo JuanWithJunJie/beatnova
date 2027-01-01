@@ -12,7 +12,7 @@ const root = "src-tauri/gen/android";
 const gradlePath = `${root}/app/build.gradle.kts`;
 let gradle = readFileSync(gradlePath, "utf8");
 gradle = gradle
-  .replace(/compileSdk = \d+/, "compileSdk = 35")
+  .replace(/compileSdk = \d+/, "compileSdk = 36")
   .replace(/targetSdk = \d+/, "targetSdk = 35");
 writeFileSync(gradlePath, gradle);
 
@@ -38,4 +38,4 @@ for (const permission of extra) {
   }
 }
 writeFileSync(manifestPath, manifest);
-console.log("Android project patched: SDK 35, media permissions");
+console.log("Android project patched: SDK 36, media permissions");
