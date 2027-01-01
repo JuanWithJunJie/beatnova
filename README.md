@@ -28,6 +28,11 @@ No ads. No tracking. No password. Pick a name and press play.
   and jazz.
 - **Independent artists** from Audius, next to your search results.
 - **Live radio.** Stations from around the world, by style, country or name.
+- **Offline downloads.** Download a song, album, playlist or your liked
+  songs and they play with no network. Downloads stay inside Loptune on
+  this device — never in your device files or downloads folder — and
+  cannot be exported or shared. Remove them in Your library > Downloads
+  to free the space. Live radio cannot be downloaded.
 
 ### Make it yours
 
@@ -70,6 +75,7 @@ Open http://127.0.0.1:5173, make a profile and press play.
 | Audius | Yes | Yes | Yes |
 | Live radio | Yes | Yes | Yes |
 | Lyrics and karaoke | Yes | Yes | Yes |
+| Downloads | Yes | Yes | Audius songs only |
 
 Browsers block a hosted website from reaching YouTube Music, so there the app
 uses Audius instead. YouTube can also refuse some connections, such as VPNs. If
@@ -111,7 +117,8 @@ out.
 There is no password either, so anyone using the same device can open any
 profile on it. To move to another device, download a backup in Settings > Your
 data and restore it on the other one. You can export or delete everything from
-the same page.
+the same page. A backup holds your library lists, never downloaded songs:
+downloads live only inside Loptune on the device that fetched them.
 
 ## Coming from Beatnova?
 
@@ -135,7 +142,6 @@ npm run build    # build the website into dist/
 
 - [ ] Arabic, French and English interface
 - [ ] SoundCloud and Jamendo
-- [ ] Offline downloads
 - [ ] Listen-together rooms
 - [ ] Mobile app
 

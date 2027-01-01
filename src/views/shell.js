@@ -4,7 +4,7 @@
 import { esc } from '../ui/html.js';
 import { icon, logo } from '../ui/icons.js';
 import { lop } from '../ui/logo.js';
-import { art, artistLink, likeButton, playPause } from '../ui/components.js';
+import { art, artistLink, likeButton, playPause, downloadBadge } from '../ui/components.js';
 import { parsePlainLyrics } from '../lyrics.js';
 import { NAME } from '../brand.js';
 import { avatar } from './auth.js';
@@ -117,7 +117,7 @@ export function lyricTools(ctx) {
 const queueRow = (ctx, { track, pos }) => `
   <div class="q-row" draggable="true" data-pos="${pos}" data-track="${esc(track.id)}">
     <button class="q-play" data-act="queue-play" data-value="${pos}" aria-label="Play ${esc(track.title)}">${art(track.artwork, { size: 96 })}<span>${icon('play', 18)}</span></button>
-    <div class="row-main"><div class="row-title">${esc(track.title)}</div><div class="row-sub">${artistLink(track)}</div></div>
+    <div class="row-main"><div class="row-title">${esc(track.title)}</div><div class="row-sub">${downloadBadge(ctx, track)}${artistLink(track)}</div></div>
     <button class="icon-btn" data-act="queue-menu" data-value="${pos}" aria-haspopup="menu" aria-label="More options for ${esc(track.title)}">${icon('more', 18)}</button>
   </div>`;
 

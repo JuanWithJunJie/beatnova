@@ -80,6 +80,13 @@ Rules that keep the app honest and robust:
 Search merges providers and drops anything flagged as a preview.
 One provider failing never sinks search; its error is shown honestly.
 
+Offline downloads reuse each provider's full-song stream resolution
+(`catalog.streamUrl`), then fetch the audio as binary: YouTube Music
+through the Rust `ytm_fetch_binary` Range command on desktop (the
+`/yt-media` proxy in web dev), Audius directly. Songs are kept in the
+app's own IndexedDB storage for in-app offline playback only — never
+as files on the device, never exported. Live radio is excluded.
+
 ### YouTube Music provider + CORS matrix
 
 Innertube endpoints send no CORS headers, so *where* Loptune runs

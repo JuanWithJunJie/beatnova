@@ -36,6 +36,58 @@ export { playPause };
 // Without an artist page to open, the name searches for the artist.
 export const artistLink = (t) => `<a href="${t.artistId ? link.artist(t.artistId) : link.search(t.artist)}">${esc(t.artist)}</a>`;
 
+/** Small mark that a song is downloaded and plays offline. */
+export const downloadBadge = (ctx, track) => (ctx.downloads?.has(track.id)
+  ? `<span class="dl-badge" title="Downloaded. Plays offline inside Loptune.">${icon('download', 18)}</span>` : '');
+
+/**
+ * The download button on a song row. One button, honest states:
+ * download, queued, downloading with percent, failed (retry),
+ * downloaded (remove), and live radio disabled with the reason.
+ * Clicking is handled by the download-track action.
+ */
+export function downloadButton(ctx, track, size = 18) {
+  const state = ctx.downloads?.stateOf(track.id) ?? null;
+  const job = ctx.downloads?.jobOf(track.id);
+  const percent = job?.progress === null || job?.progress === undefined
+    ? null : Math.floor(job.progress * 100);
+  const faces = {
+    downloaded: [icon('check', size), `Downloaded. Remove the download of ${track.title}`, 'Downloaded. Plays offline inside Loptune.'],
+    queued: [icon('clock', size), `Queued to download. Cancel downloading ${track.title}`, 'Queued to download'],
+    downloading: [`<span class="dl-pct">${percent === null ? '…' : `${percent}%`}</span>`,
+      `Downloading ${track.title}${percent === null ? '' : `, ${percent} percent`}. Cancel download`, 'Downloading'],
+    failed: [icon('alert', size), `Download failed. Retry downloading ${track.title}`, job?.error ?? 'Download failed'],
+  };
+  if (track.live) {
+    return `<button class="icon-btn dl-btn" data-act="download-track" data-value="${esc(track.id)}" data-dl="${esc(track.id)}" data-title="${esc(track.title)}" data-live="true" disabled aria-label="Live radio cannot be downloaded" title="Live radio cannot be downloaded. It only plays live.">${icon('download', size)}</button>`;
+  }
+  const [face, label, title] = faces[state]
+    ?? [icon('download', size), `Download ${track.title} to listen offline`, 'Download to listen offline inside Loptune'];
+  return `<button class="icon-btn dl-btn ${state ?? ''}" data-act="download-track" data-value="${esc(track.id)}" data-dl="${esc(track.id)}" data-title="${esc(track.title)}" aria-pressed="${state === 'downloaded'}" aria-label="${esc(label)}" title="${esc(title)}">${face}</button>`;
+}
+
+/**
+ * Download a whole album, playlist or liked list, with the same
+ * honest states summed over its songs.
+ */
+export function downloadEntityButton(ctx, { kind, id, name, tracks }) {
+  const { state, done, total, percent } = ctx.downloads?.entityState(tracks)
+    ?? { state: 'none', done: 0, total: tracks?.length ?? 0, percent: null };
+  const label = {
+    downloaded: `${icon('check', 18)}Downloaded`,
+    downloading: `${icon('download', 18)}Downloading ${percent ?? 0}%`,
+    failed: `${icon('alert', 18)}Retry download`,
+    partial: `${icon('download', 18)}Download the rest (${done} of ${total})`,
+    blocked: `${icon('download', 18)}Cannot download`,
+  }[state] ?? `${icon('download', 18)}Download`;
+  const ids = (tracks ?? []).length <= 200
+    ? ` data-dl-ids="${esc((tracks ?? []).map((t) => t.id).join(','))}"` : '';
+  const title = state === 'blocked'
+    ? 'Live radio cannot be downloaded. It only plays live.'
+    : 'Downloads stay inside Loptune on this device, not in your device files.';
+  return `<button class="btn" data-act="download-entity" data-type="${kind}" data-id="${esc(id)}" data-name="${esc(name)}" data-dl-entity="${kind}:${esc(id)}"${ids} aria-pressed="${state === 'downloaded'}" ${state === 'blocked' ? 'disabled' : ''} title="${esc(title)}">${label}</button>`;
+}
+
 export function likeButton(ctx, track, size = 20) {
   const on = ctx.store.isLiked(track.id);
   return `<button class="icon-btn like" data-act="like" data-like="${esc(track.id)}" aria-pressed="${on}" aria-label="${on ? 'Remove from' : 'Add to'} liked songs">
@@ -51,8 +103,9 @@ export function trackRow(ctx, track, index, listId, { number = index + 1, cover 
       </button>
       ${cover ? art(track.artwork, { size: 96, cls: 'row-art', fallback: track.live ? 'radio' : 'music' }) : ''}
       <div class="row-main"><div class="row-title">${esc(track.title)}</div>
-        <div class="row-sub">${track.live ? esc([track.artist, track.note].filter(Boolean).join(', ')) : artistLink(track)}</div></div>
+        <div class="row-sub">${downloadBadge(ctx, track)}${track.live ? esc([track.artist, track.note].filter(Boolean).join(', ')) : artistLink(track)}</div></div>
       ${album ? `<div class="row-album">${track.albumId && track.album ? `<a href="${link.album(track.albumId)}">${esc(track.album)}</a>` : esc(track.album)}</div>` : ''}
+      ${downloadButton(ctx, track)}
       ${likeButton(ctx, track, 18)}
       <span class="row-time">${time}</span>
       <button class="icon-btn row-more" data-act="track-menu" aria-haspopup="menu" aria-label="More options for ${esc(track.title)}">${icon('more', 18)}</button>
@@ -71,7 +124,7 @@ export function trackCard(ctx, track, index, listId, { rank = false } = {}) {
         ${art(track.artwork)}${rank ? `<b class="rank">${index + 1}</b>` : ''}<span class="fab">${playPause(22)}</span>
       </button>
       <div class="card-title">${esc(track.title)}</div>
-      <div class="card-sub">${artistLink(track)}</div>
+      <div class="card-sub">${downloadBadge(ctx, track)}${artistLink(track)}</div>
     </article>`;
 }
 

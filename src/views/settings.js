@@ -9,7 +9,7 @@ import { diagnostics } from '../diagnostics.js';
 import { avatar } from './auth.js';
 import { NAME, REPO } from '../brand.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 
 export const SHORTCUTS = [
   ['Space', 'Play or pause'], ['N', 'Next song'], ['P', 'Previous song'],
@@ -70,14 +70,15 @@ const sections = {
       <div class="chips">${GENRES.map((g) => `
         <button class="chip big" data-act="toggle-shelf" data-value="${g.id}" aria-pressed="${on.includes(g.id)}">${on.includes(g.id) ? icon('check', 16) : icon('plus', 16)}${esc(g.title)}</button>`).join('')}</div>`;
   }],
-  data: ['Your data', ({ store, events }) => `
+  data: ['Your data', ({ store, events, downloads }) => `
     <p class="set-intro">Everything here stays on this device. There is no ${NAME} server, no account sync and no tracking: your library and listening data are yours, and home recommendations are worked out from them locally.</p>
-    ${row('Back up your library', `${plural(store.liked.size, 'liked song')}, ${plural(store.playlists.length, 'playlist')}, ${plural(store.savedAlbums.size, 'album')} and ${plural(store.followedArtists.size, 'artist')}, as one file.`, '<button class="btn" data-act="export">Download backup</button>')}
+    ${row('Downloads', `${plural(downloads?.count ?? 0, 'song')} kept inside ${NAME} on this device for offline listening. They are not in your device files, cannot be exported or shared, and a backup does not include them.`, '<a class="btn" href="#/downloads">Open Downloads</a>')}
+    ${row('Back up your library', `${plural(store.liked.size, 'liked song')}, ${plural(store.playlists.length, 'playlist')}, ${plural(store.savedAlbums.size, 'album')} and ${plural(store.followedArtists.size, 'artist')}, as one file. Downloaded songs are not included.`, '<button class="btn" data-act="export">Download backup</button>')}
     ${row('Move to another device', 'Download the backup here, then restore it there. Likes, playlists, albums, artists and home genres all come along.', '')}
     ${row('Restore a backup', 'Adds what is in the file. Nothing you have now is removed.', '<button class="btn" data-act="import">Choose file</button>')}
     ${row('Listening data', `${plural(events?.count ?? 0, 'event')} (plays, skips, likes, searches) recorded for this profile, used only for home recommendations on this device.`, `<button class="btn" data-act="export-events" ${events?.count ? '' : 'disabled'}>Download listening data</button>`)}
     ${row('Listening history', `${plural(store.recents.length, 'song')} remembered on this device. Clearing also removes the listening data above.`, `<button class="btn" data-act="clear-history" ${store.recents.length || events?.count ? '' : 'disabled'}>Clear history</button>`)}
-    ${row('Empty your library', 'Removes every like, playlist, album, artist, history entry and listening event from this profile.', '<button class="btn btn-danger" data-act="clear-library">Empty library</button>')}`],
+    ${row('Empty your library', 'Removes every like, playlist, album, artist, history entry, listening event and download from this profile.', '<button class="btn btn-danger" data-act="clear-library">Empty library</button>')}`],
   shortcuts: ['Shortcuts', () => `<dl class="keys">${SHORTCUTS.map(([key, what]) => `<div><dt>${what}</dt><dd><kbd>${esc(key)}</kbd></dd></div>`).join('')}</dl>`],
   diagnostics: ['Diagnostics', ({ catalog }) => {
     const entries = diagnostics.list().slice(-12).reverse();

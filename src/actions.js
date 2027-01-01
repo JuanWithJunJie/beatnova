@@ -10,6 +10,7 @@ import { DEFAULT_SHELVES } from './catalog.js';
 import { diagnostics } from './diagnostics.js';
 import { VERSION } from './views/settings.js';
 import { drawPoster } from './ui/poster.js';
+import { downloadBlock, fmtBytes } from './downloads.js';
 
 const SETTING_NUMBERS = new Set(['fade', 'speed']);
 
@@ -34,6 +35,11 @@ export function createActions(ctx) {
       case 'genre': return ctx.fetch(`genre:${id}`, () => catalog.genre(id));
       case 'chart': return ctx.fetch(`chart:${id}`, () => catalog.chart(id));
       case 'album': return (await ctx.fetch(`album:${id}`, () => catalog.album(id))).tracks;
+      case 'downloads': return ctx.downloads?.tracks() ?? [];
+      case 'download-group': {
+        const split = String(id).indexOf(':');
+        return ctx.downloads?.groupTracks(String(id).slice(0, split), String(id).slice(split + 1)) ?? [];
+      }
       default: return (await ctx.fetch(`artist:${id}`, () => catalog.artist(id))).topTracks;
     }
   };
@@ -92,6 +98,45 @@ export function createActions(ctx) {
     toast('Poster saved to your downloads');
   }
 
+  // Downloads stay inside the app: queue, cancel, retry or remove.
+  function downloadOne(track) {
+    const dl = ctx.downloads;
+    const blocked = downloadBlock(track);
+    if (blocked) { toast(blocked); return; }
+    const state = dl.stateOf(track.id);
+    if (state === 'downloaded') {
+      confirmThen(`Remove the download of ${track.title}?`,
+        'The song is removed from inside Loptune and its space is freed. It can still stream, and you can download it again.',
+        'Remove download', async () => { await dl.remove(track.id); toast('Download removed'); });
+    } else if (state === 'queued' || state === 'downloading') {
+      dl.cancel(track.id);
+      toast('Download cancelled');
+    } else if (state === 'failed') {
+      dl.retry(track.id);
+      toast(`Downloading ${track.title} again`);
+    } else {
+      const { queued, blocked: why } = dl.enqueue([track]);
+      if (queued) toast(`Downloading ${track.title} inside Loptune for offline listening`);
+      else if (why) toast(why);
+    }
+  }
+
+  function downloadMenuItem(track) {
+    const blocked = downloadBlock(track);
+    if (blocked) return { label: blocked, icon: 'download', disabled: true, run: () => {} };
+    const state = ctx.downloads.stateOf(track.id);
+    const job = ctx.downloads.jobOf(track.id);
+    const percent = job?.progress === null || job?.progress === undefined
+      ? '' : ` (${Math.floor(job.progress * 100)}%)`;
+    const label = {
+      downloaded: 'Remove download',
+      queued: 'Cancel download (queued)',
+      downloading: `Cancel download${percent}`,
+      failed: 'Retry download',
+    }[state] ?? 'Download to listen offline';
+    return { label, icon: state === 'downloaded' ? 'check' : 'download', run: () => downloadOne(track) };
+  }
+
   function trackMenu(at, track, { playlistId = null } = {}) {
     const { store } = ctx;
     const liked = store.isLiked(track.id);
@@ -99,6 +144,7 @@ export function createActions(ctx) {
       { label: 'Play next', icon: 'next', run: () => { queue.playNext(track); ctx.queueChanged(); toast('Playing next'); } },
       { label: 'Add to queue', icon: 'queue', run: () => { queue.add(track); ctx.queueChanged(); toast('Added to queue'); } },
       { label: liked ? 'Remove from Liked songs' : 'Add to Liked songs', icon: liked ? 'heartFill' : 'heart', run: () => like(track) },
+      downloadMenuItem(track),
       {
         label: 'Add to playlist', icon: 'plus', items: [
           { label: 'New playlist', icon: 'plus', run: () => newPlaylist(track) },
@@ -260,6 +306,48 @@ export function createActions(ctx) {
       label, icon: ctx.state.table.sort === value ? 'check' : 'sort', checked: ctx.state.table.sort === value,
       run: () => { ctx.state.table.sort = value; ctx.render(); },
     }))),
+    'download-track': (el) => {
+      const { track } = trackAt(el);
+      const found = track ?? ctx.downloads.tracks().find((t) => t.id === el.dataset.value)
+        ?? ctx.downloads.jobOf(el.dataset.value)?.track;
+      if (found) downloadOne(found);
+    },
+    'download-entity': async (el) => {
+      const { type, id, name } = el.dataset;
+      const dl = ctx.downloads;
+      let tracks;
+      try { tracks = await entityTracks(type, id); } catch (err) { toast(err.message); return; }
+      const { state } = dl.entityState(tracks);
+      if (state === 'downloaded') {
+        confirmThen(`Remove the ${name} download?`,
+          'Its songs are removed from inside Loptune and their space is freed. Songs downloaded with another album or playlist stay.',
+          'Remove download', async () => { await dl.removeGroup(type, id); toast(`${name} download removed`); });
+        return;
+      }
+      if (state === 'downloading') {
+        for (const job of dl.jobs) {
+          if (job.group?.kind === type && job.group?.id === id) dl.cancel(job.track.id);
+        }
+        toast(`Stopped downloading ${name}`);
+        return;
+      }
+      const result = dl.enqueue(tracks, { kind: type, id, name });
+      if (result.queued) {
+        toast(`Downloading ${plural(result.queued, 'song')} from ${name} inside Loptune`);
+      } else if (result.blocked && result.skipped) toast(result.blocked);
+      else toast(`${name} is already downloaded`);
+    },
+    'download-cancel': (el) => { ctx.downloads.cancel(el.dataset.value); toast('Download cancelled'); },
+    'download-retry': (el) => { if (ctx.downloads.retry(el.dataset.value)) toast('Downloading again'); },
+    'download-group-remove': (el) => {
+      const { type, id, name } = el.dataset;
+      confirmThen(`Remove the ${name} download?`,
+        'Its songs are removed from inside Loptune and their space is freed. Songs downloaded with another album or playlist stay.',
+        'Remove download', async () => { await ctx.downloads.removeGroup(type, id); toast(`${name} download removed`); });
+    },
+    'downloads-remove-all': () => confirmThen('Remove all downloads?',
+      `Every downloaded song in this profile (${plural(ctx.downloads.count, 'song')}, ${fmtBytes(ctx.downloads.totalBytes())}) is removed from inside Loptune and its space is freed. Your likes and playlists stay.`,
+      'Remove all', async () => { await ctx.downloads.removeAll(); toast('All downloads removed'); }),
     'clear-history': () => confirmThen('Clear your listening history?', 'Recently played and the listening data behind home recommendations are removed from this device. Your likes and playlists stay as they are.', 'Clear history', () => {
       ctx.store.clearRecents(); ctx.events?.clear(); ctx.libraryChanged(); ctx.render(); toast('History cleared');
     }),
@@ -332,8 +420,9 @@ export function createActions(ctx) {
       };
       input.click();
     },
-    'clear-library': () => confirmThen('Empty your library?', 'Every like, playlist, saved album, followed artist, history entry and listening event in this profile is removed. This cannot be undone.', 'Empty library', () => {
-      ctx.store.clearLibrary(); ctx.events?.clear(); ctx.libraryChanged(); ctx.render(); toast('Library emptied');
+    'clear-library': () => confirmThen('Empty your library?', 'Every like, playlist, saved album, followed artist, history entry, listening event and download in this profile is removed. This cannot be undone.', 'Empty library', async () => {
+      ctx.store.clearLibrary(); ctx.events?.clear(); await ctx.downloads.removeAll();
+      ctx.libraryChanged(); ctx.render(); toast('Library emptied');
     }),
 
     // ---- profiles ----
@@ -347,10 +436,11 @@ export function createActions(ctx) {
     ]),
     'profile-shade': (el) => { ctx.profiles.update(ctx.profiles.activeId, { color: el.dataset.value }); ctx.profileChanged(); },
     'toggle-theme': () => ctx.toggleTheme(),
-    'delete-profile': () => confirmThen(`Delete ${ctx.profiles.active.name}?`, 'The profile and its whole library are removed from this device. This cannot be undone.', 'Delete profile', () => {
+    'delete-profile': () => confirmThen(`Delete ${ctx.profiles.active.name}?`, 'The profile, its whole library and its downloads are removed from this device. This cannot be undone.', 'Delete profile', async () => {
       const id = ctx.profiles.activeId;
       ctx.signOut();
       ctx.profiles.remove(id);
+      await ctx.downloads.clearProfile(id);
       ctx.showAuth();
     }),
     'sign-out': () => ctx.signOut(),
